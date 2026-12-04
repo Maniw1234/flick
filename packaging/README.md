@@ -4,7 +4,12 @@ Both install the files of a GitHub release: `Flick-Setup.exe` (winget, package `
 `Flick-mac-arm64.dmg` / `Flick-mac-x64.dmg` (Homebrew cask `flick`, from the tap `Maniw1234/homebrew-flick`). Flick then
 updates itself as usual.
 
-After each release, once it is signed (`signing/sign_release.js`), fill in the version and checksums:
+Signing a release sends it on to both: `signing/sign_release.js` ends by running `node packaging/submit.js <version>`,
+which fills in the files (below), puts the cask in the tap and gives winget the version as a pull request (the one
+still waiting there, if any; else a new one). Run `submit.js` by itself to do it again; `--dry-run` only says what it
+would do. It uses `gh` as signed in on this computer.
+
+To only fill in the version and checksums, without sending anything:
 
     node packaging/update.js <version>
 

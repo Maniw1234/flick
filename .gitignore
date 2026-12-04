@@ -44,3 +44,6 @@ pc/phone-app/
 
 # Python bytecode (hand/convert.py)
 __pycache__/
+
+# the first set of Play screenshots, kept on disk only (make_store_shots.py makes the current set)
+play/old/
