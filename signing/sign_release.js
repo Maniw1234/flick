@@ -46,6 +46,13 @@ const { execFileSync, spawnSync } = require('child_process');
 const core = require('../pc/updatecore');
 const { findEntry, parseManifest } = require('../pc/apkinfo');
 
+// A signed release of Flick itself goes on to Homebrew and winget (packaging/submit.js), so they need nothing done by
+// hand. It can't undo the signing: a failure there is said, and submit.js can be run again by itself.
+function onward() {
+  if (opt.dry || opt.repo !== 'Maniw1234/flick' || process.env.FLICK_TEST_RELEASE_KEYS) return;
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'packaging', 'submit.js'), version], { stdio: 'inherit' });
+  if (r.status !== 0) console.error('Homebrew and winget were not all updated: run node packaging/submit.js ' + version + ' again');
+}
 const USAGE = 'usage: node signing/sign_release.js <version> [--key <pem>] [--repo owner/name] [--commit <rev>] [--signer <jar>] [--dry-run] [--via-workflow]';
 function die(msg) { console.error('sign_release: ' + msg); process.exit(1); }
 
@@ -446,7 +453,7 @@ console.log('native helpers, each one you vouched for in signing/helpers.sha256 
 // ---- sign (or check the signature that is already there)
 const old = byName.get('SHA256SUMS.sig');
 if (old) {
-  if (core.verifyRelease(version, sums, download(old).toString('utf8'), TRUSTED)) { console.log(`v${version} is already signed, and its SHA256SUMS.sig is valid`); process.exit(0); }
+  if (core.verifyRelease(version, sums, download(old).toString('utf8'), TRUSTED)) { console.log(`v${version} is already signed, and its SHA256SUMS.sig is valid`); onward(); process.exit(0); }
   die(`v${version} already has a SHA256SUMS.sig and it is NOT valid for this SHA256SUMS. Nothing was changed; find out how it got there before you do anything else.`);
 }
 const sig = crypto.sign('sha256', core.releaseMessage(version, sums), { key, dsaEncoding: 'der' }).toString('base64') + '\n';
@@ -483,3 +490,4 @@ if (!direct.ok) {
 const up = (release().assets || []).find((a) => a.name === 'SHA256SUMS.sig');
 if (!up || !core.verifyRelease(version, sums, download(up).toString('utf8'), TRUSTED)) die('the upload finished, but the release has no valid SHA256SUMS.sig');
 console.log(`signed v${version}: SHA256SUMS.sig is on the release and verifies`);
+onward();

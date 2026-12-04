@@ -5,9 +5,9 @@
 cask "flick" do
   arch arm: "arm64", intel: "x64"
 
-  version "2.0.0"
-  sha256 arm:   "02383b1f2cf1dccd63470c8c962a1e9747aaefa0d4b1f8ceaeeea6a742cb9327",
-         intel: "3727aec806763209acd93861b85fbeecef46b70f4e0ab1b59885391e8ab72e59"
+  version "2.1.0"
+  sha256 arm:   "897f121b987a3b9951aa71e07ce87650107720a1cca33443757663438657ad39",
+         intel: "379cd54b465afe1c9990b03d4a639dc983066607c492ebfbed61bf23c00b9c2c"
 
   url "https://github.com/Maniw1234/flick/releases/download/v#{version}/Flick-mac-#{arch}.dmg"
   name "Flick"

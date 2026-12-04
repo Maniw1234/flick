@@ -58,8 +58,9 @@ released to the public repo; until then that link doesn't work).
 | Feature graphic, 1024 × 500 | `feature-graphic.png` |
 | Phone screenshots, 2 to 8 | `screenshots/*.png` (1080 × 2160) |
 
-The screenshots are from the test emulator: retake them on a real phone with real photos before the listing goes
-public (`make_graphics.py` frames any 1080 × 2400 screenshot put in `play/raw/`).
+The screenshots are framed captures from the emulator (`make_store_shots.py` turns each 1080 × 2400 capture in
+`play/raw/` into a headline and a phone frame). They show generated landscape pictures and a test copy of the PC app
+named "Home PC", so nothing personal is in them.
 
 ## App content (Policy › App content)
 
