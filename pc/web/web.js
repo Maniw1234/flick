@@ -259,11 +259,64 @@
     return { li, sz };
   }
 
-  let known = null;
+  let known = null, lbBack = null;
+  function openLb(f) {
+    lbBack = document.activeElement;
+    $('lbName').textContent = f.name;
+    $('lbSize').textContent = fmt(f.size);
+    $('lbDl').href = f.url;
+    $('lbDl').setAttribute('download', f.name);
+    $('lbImg').src = f.url + '?inline=1';
+    $('lbImg').alt = f.name;
+    $('lb').hidden = false;
+    $('lbClose').focus();
+  }
+  function closeLb() {
+    if ($('lb').hidden) return;
+    $('lb').hidden = true;
+    $('lbImg').removeAttribute('src');
+    if (lbBack && typeof lbBack.focus === 'function') lbBack.focus();
+    lbBack = null;
+  }
+  $('lbClose').addEventListener('click', closeLb);
+  $('lbStage').addEventListener('click', (e) => { if (e.target === $('lbStage')) closeLb(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('lb').hidden) closeLb(); });
+
   function renderFiles(files) {
+    const grid = $('pgrid');
     const ul = $('downs');
+    grid.textContent = '';
     ul.textContent = '';
-    for (const f of files) {
+    const photos = files.filter((f) => f.img);
+    const others = files.filter((f) => !f.img);
+    grid.hidden = photos.length === 0;
+    grid.classList.toggle('one', photos.length === 1);
+    for (const f of photos) {
+      const tile = document.createElement('div');
+      tile.className = 'ptile' + (known && !known.has(f.id) ? ' new' : '');
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'pbtn';
+      btn.setAttribute('aria-label', 'Preview ' + f.name);
+      const im = document.createElement('img');
+      im.src = f.url + '?inline=1';
+      im.alt = f.name;
+      im.loading = 'lazy';
+      btn.appendChild(im);
+      btn.onclick = () => openLb(f);
+      const bar = document.createElement('div'); bar.className = 'pbar';
+      const meta = document.createElement('div'); meta.className = 'pmeta';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name; nm.title = f.name;
+      const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = fmt(f.size);
+      meta.appendChild(nm); meta.appendChild(sz);
+      const a = document.createElement('a');
+      a.className = 'pdl'; a.href = f.url; a.setAttribute('download', f.name);
+      a.setAttribute('aria-label', 'Download ' + f.name);
+      a.appendChild(svg('M12 4v12M7 11l5 5 5-5M5 20h14'));
+      bar.appendChild(meta); bar.appendChild(a);
+      tile.appendChild(btn); tile.appendChild(bar);
+      grid.appendChild(tile);
+    }
+    for (const f of others) {
       const r = row(f.name, f.size);
       const a = document.createElement('a');
       a.className = 'pill';
@@ -295,6 +348,18 @@
     if (!files.length) return;
     const items = files.map((file) => {
       const r = row(file.name || 'file', file.size);
+      if (file.type && /^image\/(jpeg|png|webp|gif)$/.test(file.type) && typeof URL !== 'undefined' && URL.createObjectURL) {
+        const ico = r.li.querySelector('.ico');
+        if (ico) {
+          const u = URL.createObjectURL(file);
+          const im = document.createElement('img');
+          im.alt = '';
+          im.onload = im.onerror = () => URL.revokeObjectURL(u);
+          im.src = u;
+          ico.textContent = '';
+          ico.appendChild(im);
+        }
+      }
       const st = document.createElement('span'); st.className = 'st';
       const bar = document.createElement('span'); bar.className = 'bar';
       const fill = document.createElement('i'); bar.appendChild(fill);
@@ -353,9 +418,19 @@
     return new Promise((resolve) => {
       set(it, 'sending', 0);
       const x = new XMLHttpRequest();
+      let lastAt = performance.now(), lastLoaded = 0, bps = 0;
       x.open('POST', BASE + 'api/upload?batch=' + encodeURIComponent(it.batch) + '&name=' + encodeURIComponent(it.file.name || 'file'));
       x.setRequestHeader('X-Flick-Session', sid || '');
-      x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) set(it, 'sending', e.loaded / e.total); };
+      x.upload.onprogress = (e) => {
+        if (!e.lengthComputable || !e.total) return;
+        const now = performance.now(), dt = (now - lastAt) / 1000;
+        if (dt >= 0.25) {
+          const inst = (e.loaded - lastLoaded) / dt;
+          bps = bps > 0 ? bps * 0.6 + inst * 0.4 : inst;
+          lastAt = now; lastLoaded = e.loaded;
+        }
+        set(it, 'sending', { p: e.loaded / e.total, bps });
+      };
       x.onload = () => {
         let b = null;
         try { b = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
@@ -404,9 +479,10 @@
       it.sz.textContent = size + ' · Waiting';
       it.st.textContent = '';
     } else if (st === 'sending') {
-      const p = Math.max(0, Math.min(1, x || 0));
+      const p = Math.max(0, Math.min(1, (typeof x === 'object' && x ? x.p : x) || 0));
+      const bps = typeof x === 'object' && x ? +x.bps || 0 : 0;
       it.fill.style.transform = 'scaleX(' + p + ')';
-      it.sz.textContent = size + ' · ' + (p >= 1 ? 'Saving…' : Math.floor(p * 100) + '%');
+      it.sz.textContent = size + ' · ' + (p >= 1 ? 'Saving…' : Math.floor(p * 100) + '%' + (bps > 1000 ? ' · ' + fmt(bps) + '/s' : ''));
       if (!it.st.querySelector('.spin')) { it.st.textContent = ''; const s = document.createElement('span'); s.className = 'spin'; it.st.appendChild(s); }
     } else if (st === 'done') {
       it.sz.textContent = 'Sent' + (x && x.name && x.name !== it.file.name ? ' as ' + x.name : '');

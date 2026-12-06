@@ -33,18 +33,22 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Cached thumbnails for any file in shared storage (photos, videos, PDFs, text, audio art, APK icons). */
 final class Thumbs {
     private Thumbs() {}
 
     static final int MAX = 512;
-    private static final ConcurrentHashMap<String, Object> LOCKS = new ConcurrentHashMap<String, Object>();
+    // Fixed striped locks: avoids per-key map eviction races while keeping concurrent thumbnail generation fast.
+    private static final Object[] LOCKS = new Object[64];
+    static { for (int i = 0; i < LOCKS.length; i++) LOCKS[i] = new Object(); }
+    private static final AtomicLong TMP_SEQ = new AtomicLong();
+    private static Object lockFor(String key) { return LOCKS[key.hashCode() & (LOCKS.length - 1)]; }
     private static final long HOUR = 3600 * 1000L, DAY = 24 * HOUR;
     // the cache (thumbs2) is kept under this many bytes and files: the ones least recently shown go first
     static final long CAP_BYTES = 192L * 1024 * 1024;
@@ -211,10 +215,7 @@ final class Thumbs {
         File none = new File(dir, key + ".none");
         if (cached(dir, key) != null) return out;
         if (none.exists()) return null;
-        Object lock = new Object();
-        Object prev = LOCKS.putIfAbsent(key, lock);
-        if (prev != null) lock = prev;
-        synchronized (lock) {
+        synchronized (lockFor(key)) {
             try {
                 if (out.exists()) return out;
                 if (none.exists()) return null;
@@ -229,7 +230,7 @@ final class Thumbs {
                 Bitmap b;
                 try { b = make(c, src, mid, mt); } finally { trying.delete(); }
                 if (b == null) { try { new FileOutputStream(none).close(); } catch (Throwable e) { /* ignore */ } return null; }
-                File tmp = new File(dir, key + ".tmp" + Thread.currentThread().getId());
+                File tmp = new File(dir, key + ".tmp" + TMP_SEQ.incrementAndGet());
                 FileOutputStream fo = new FileOutputStream(tmp);
                 try { b.compress(Bitmap.CompressFormat.JPEG, 82, fo); } finally { fo.close(); }
                 b.recycle();
@@ -237,8 +238,6 @@ final class Thumbs {
                 return out.exists() ? out : null;
             } catch (Throwable e) {
                 return null;
-            } finally {
-                LOCKS.remove(key, lock);
             }
         }
     }
@@ -336,10 +335,7 @@ final class Thumbs {
     static File makePreview(File src, File dir, String key, int s, boolean png) {
         dir.mkdirs();
         File out = new File(dir, key + (png ? ".png" : ".jpg")), none = new File(dir, key + ".none");
-        Object lock = new Object();
-        Object prev = LOCKS.putIfAbsent(key, lock);
-        if (prev != null) lock = prev;
-        synchronized (lock) {
+        synchronized (lockFor(key)) {
             try {
                 if (out.exists()) return out;
                 if (none.exists()) return null;
@@ -351,7 +347,7 @@ final class Thumbs {
                 Bitmap b;
                 try { b = fit(src, s); } finally { trying.delete(); }
                 if (b == null) { try { new FileOutputStream(none).close(); } catch (Throwable e) { /* ignore */ } return null; }
-                File tmp = new File(dir, key + ".tmp" + Thread.currentThread().getId());
+                File tmp = new File(dir, key + ".tmp" + TMP_SEQ.incrementAndGet());
                 FileOutputStream fo = new FileOutputStream(tmp);
                 try { b.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 85, fo); } finally { fo.close(); b.recycle(); }
                 if (!tmp.renameTo(out)) tmp.delete();
@@ -359,8 +355,6 @@ final class Thumbs {
                 return out.exists() ? out : null;
             } catch (Throwable e) {
                 return null;
-            } finally {
-                LOCKS.remove(key, lock);
             }
         }
     }

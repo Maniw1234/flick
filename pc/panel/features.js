@@ -239,6 +239,7 @@
     if (histOpen) $('fHistView').focus();
   }
   (window.flickViews = window.flickViews || {}).hist = (on) => { if (histOpen !== !!on) { showHist(on); if (on) renderHist(); } };   // (the bar opens and closes it: nav.js)
+  $('fHistFolder').onclick = () => api.send('panel:action', { what: 'openFolder' });
   $('fHistClear').onclick = () => {
     // asks once more: it can't be undone (the files themselves stay)
     if (Date.now() - clearArmed < 4000) { clearArmed = 0; send('h-clear'); $('fHistClear').textContent = 'Clear'; return; }
@@ -283,7 +284,7 @@
   // arrive: only new and changed rows are made, the rest stay as they are (and keep the keyboard and the pointer)
   let histRows = new Map();     // id -> { sig, node }
   let histDays = new Map();     // day and its heading's words -> the heading
-  const histSig = (it) => JSON.stringify([it.ok, it.there, it.path, it.name, it.dir, it.deviceName, it.why, it.how, it.folder, it.size, it.time]);
+  const histSig = (it) => JSON.stringify([it.ok, it.there, it.path, it.name, it.dir, it.deviceName, it.why, it.how, it.via, it.bps, it.folder, it.size, it.time]);
   let histGen = -1;            // clock.gen the rows were drawn with
   window.addEventListener('languagechange', () => { clock.f = null; clock.z = null; histRows = new Map(); histDays = new Map(); });
 
@@ -293,6 +294,14 @@
     const items = H.items || [];
     $('fHistEmpty').hidden = items.length > 0;
     $('fHistClear').hidden = !items.length;
+    const okItems = items.filter((it) => it.ok);
+    const sumEl = $('fHistSum');
+    if (okItems.length) {
+      let bytes = 0;
+      for (const it of okItems) bytes += (+it.size > 0 ? +it.size : 0);
+      sumEl.textContent = okItems.length + (okItems.length === 1 ? ' transfer' : ' transfers') + (bytes > 0 ? ' · ' + fmt(bytes) + ' total' : '');
+      sumEl.hidden = false;
+    } else sumEl.hidden = true;
     const list = $('fHistList');
     const want = [], rows = new Map(), days = new Map();
     let day = -1;
@@ -341,6 +350,8 @@
     if (!it.ok) { const w = el('span', 'why', it.dir === 'out' && it.why === 'declined' ? 'Not accepted' : WHY[it.why] || 'Didn’t arrive'); sub.appendChild(w); bits.push(''); }
     bits.push(who + (HOW[it.how] ? ' (' + HOW[it.how] + ')' : ''));
     if (it.ok) bits.push(it.folder ? 'Folder' : fmt(it.size || 0));
+    if (it.ok && VIA[it.via]) bits.push(VIA[it.via]);
+    if (it.ok && +it.bps > 1024) bits.push(fmt(+it.bps) + '/s');
     if (it.ok && !it.there && it.path) bits.push('moved or deleted');
     if (Number.isFinite(it.time) && it.time > 0) bits.push(clock(it.time));
     sub.appendChild(document.createTextNode((it.ok ? '' : ' · ') + bits.filter(Boolean).join(' · ')));

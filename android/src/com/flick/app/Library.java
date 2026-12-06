@@ -578,8 +578,7 @@ public final class Library {
             if (b != null) {
                 File t = new File(thumbs, o.getString("id") + ".jpg");
                 FileOutputStream out = new FileOutputStream(t);
-                b.compress(Bitmap.CompressFormat.JPEG, 84, out);
-                out.close();
+                try { b.compress(Bitmap.CompressFormat.JPEG, 84, out); } finally { out.close(); }
                 o.put("w", b.getWidth());
                 o.put("h", b.getHeight());
                 o.put("hasThumb", true);
@@ -731,6 +730,8 @@ public final class Library {
             byte[] data = readAll(new FileInputStream(f), 3000);
             String text = new String(data, Charset.forName("UTF-8")).replace("\r", "");
             int W = 480, H = 640, pad = 34;
+            // Leave clear room at the bottom so text never collides with the card's bottom-left type badge.
+            int bottomClear = 96;
             Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
             b.eraseColor(Color.WHITE);
             Canvas c = new Canvas(b);
@@ -738,6 +739,9 @@ public final class Library {
             title.setColor(Color.rgb(24, 24, 28));
             title.setTextSize(25);
             title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rule.setColor(Color.rgb(232, 232, 238));
+            rule.setStrokeWidth(2f);
             Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
             body.setColor(Color.rgb(78, 78, 88));
             body.setTextSize(16.5f);
@@ -746,14 +750,18 @@ public final class Library {
             if (dot > 0) t = t.substring(0, dot);
             float y = pad + 26;
             c.drawText(ellipsize(t, title, W - pad * 2), pad, y, title);
-            y += 22;
+            y += 16;
+            c.drawLine(pad, y, W - pad, y, rule);
+            y += 12;
             String[] lines = text.split("\n");
+            boolean clipped = false;
+            outer:
             for (String raw : lines) {
                 String line = raw.replace("\t", "    ");
                 if (line.startsWith("#")) line = line.replaceFirst("^#+\\s*", "");
                 while (true) {
                     y += 25;
-                    if (y > H - pad) return b;
+                    if (y > H - bottomClear) { clipped = true; break outer; }
                     if (line.length() == 0) break;
                     int n = body.breakText(line, true, W - pad * 2, null);
                     if (n <= 0) n = 1;
@@ -761,6 +769,13 @@ public final class Library {
                     line = line.substring(n);
                     if (line.length() == 0) break;
                 }
+            }
+            if (clipped) {
+                Paint fade = new Paint();
+                fade.setShader(new android.graphics.LinearGradient(
+                        0, H - bottomClear - 56, 0, H - bottomClear + 8,
+                        0x00FFFFFF, Color.WHITE, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(0, H - bottomClear - 56, W, H, fade);
             }
             return b;
         } catch (Throwable e) { return null; }

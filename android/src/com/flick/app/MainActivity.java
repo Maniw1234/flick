@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
 
     WebView web;
     final Handler ui = new Handler(Looper.getMainLooper());
-    volatile float insetTop = 28, insetBottom = 16, cornerRadius = 0;
+    volatile float insetTop = 28, insetBottom = 16, insetLeft = 0, insetRight = 0, cornerRadius = 0;
     private Discovery discovery;
     private Transfers transfers;
     private volatile boolean ready = false;
@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
             public void run() {
                 // sends that were under way when Flick was closed carry on (Sends reads what was written down)
                 try { Sends.get(getApplicationContext()); } catch (Throwable e) { Log.w(TAG, "sends: " + e); }
-                try { Updater.cleanupInstalled(getApplicationContext()); } catch (Throwable e) { /* ignore */ }
+                try { if (!Store.play(getApplicationContext())) Updater.cleanupInstalled(getApplicationContext()); } catch (Throwable e) { /* ignore */ }
                 // what a killed app left half-done: downloads in Download/Flick, imports onto the shelf
                 try { if (Files.granted(getApplicationContext())) Files.sweepParts(); } catch (Throwable e) { /* ignore */ }
                 try { Library.get(getApplicationContext()).sweep(); } catch (Throwable e) { /* ignore */ }
@@ -232,7 +232,8 @@ public class MainActivity extends Activity {
     private void oldWebView() {
         try {
             // (the engine's own version, from its user agent: a vendor's WebView package may number itself its own way)
-            int major = chromeMajor(WebSettings.getDefaultUserAgent(this));
+            String ua = web != null ? web.getSettings().getUserAgentString() : null;
+            int major = chromeMajor(ua != null && ua.length() > 0 ? ua : WebSettings.getDefaultUserAgent(this));
             if (major <= 0 || major >= WEBVIEW_MIN) return;
             SharedPreferences p = getSharedPreferences("flick", MODE_PRIVATE);
             if (p.getInt("oldWebViewSaid", 0) == major) return;
@@ -466,10 +467,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void readInsets(WindowInsets in) {
         float d = getResources().getDisplayMetrics().density;
-        int top, bottom;
+        int top, bottom, left, right;
         if (Build.VERSION.SDK_INT >= 30) {
             int[] tb = Api30.insets(in);
-            top = tb[0]; bottom = tb[1];
+            top = tb[0]; bottom = tb[1]; left = tb[3]; right = tb[4];
             // Drawn edge to edge, Flick gets no adjustResize: the keyboard covered the page and the field being typed
             // in. The page is made shorter by the keyboard instead (the field then scrolls into view, as adjustResize
             // did), and the bars' inset under the keyboard no longer counts.
@@ -478,10 +479,18 @@ public class MainActivity extends Activity {
         } else {
             top = in.getSystemWindowInsetTop();
             bottom = in.getSystemWindowInsetBottom();
-            if (Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) top = Math.max(top, in.getDisplayCutout().getSafeInsetTop());
+            left = in.getSystemWindowInsetLeft();
+            right = in.getSystemWindowInsetRight();
+            if (Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) {
+                top = Math.max(top, in.getDisplayCutout().getSafeInsetTop());
+                left = Math.max(left, in.getDisplayCutout().getSafeInsetLeft());
+                right = Math.max(right, in.getDisplayCutout().getSafeInsetRight());
+            }
         }
         insetTop = top / d;
         insetBottom = bottom / d;
+        insetLeft = left / d;
+        insetRight = right / d;
         if (Build.VERSION.SDK_INT >= 31) {
             int r = Api31.corner(in);
             if (r > 0) cornerRadius = r / d;
@@ -491,6 +500,8 @@ public class MainActivity extends Activity {
             o.put("t", "insets");
             o.put("top", insetTop);
             o.put("bottom", insetBottom);
+            o.put("left", insetLeft);
+            o.put("right", insetRight);
             emit(o.toString());
         } catch (Throwable e) { /* ignore */ }
     }
@@ -503,17 +514,18 @@ public class MainActivity extends Activity {
 
     @TargetApi(30)
     static final class Api30 {
+        @SuppressWarnings("deprecation")
         static void edgeToEdge(Window w) {
-            w.setDecorFitsSystemWindows(false);
+            if (Build.VERSION.SDK_INT < 35) w.setDecorFitsSystemWindows(false);
             // the controller belongs to the window's decor view: make it first (Android 17 crashes when there's none yet)
             w.getDecorView();
             WindowInsetsController c = w.getInsetsController();
             if (c != null) c.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         }
-        /** {top, bottom} of the bars and the cutout, and how far the keyboard reaches up from the bottom (0: none). */
+        /** {top, bottom, imeBottom, left, right} of the bars and cutout, and how far the keyboard reaches up from the bottom. */
         static int[] insets(WindowInsets in) {
             Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            return new int[]{i.top, i.bottom, in.getInsets(WindowInsets.Type.ime()).bottom};
+            return new int[]{i.top, i.bottom, in.getInsets(WindowInsets.Type.ime()).bottom, i.left, i.right};
         }
     }
 

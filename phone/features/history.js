@@ -10,18 +10,22 @@
   };
   const HOW = { auto: 'Auto-send', tile: 'Quick Settings', widget: 'Widget', share: 'Shared', sync: 'Folder sync', browse: 'Browse phone' };
   const WHY = { declined: 'Declined', timeout: 'Not accepted in time', canceled: 'Canceled' };    // a PC set to "Ask each time"; canceled there
+  const VIA = { wifi: 'Wi-Fi', usb: 'USB cable', hotspot: 'Hotspot', direct: 'Wi-Fi Direct', ethernet: 'Ethernet', bluetooth: 'Bluetooth' };
 
   // ---- entries for what this page sends and receives
   const queue = [];
   let flushT = 0;
   // who: the other end when it isn't the PC ({ id, name, how }: another phone)
-  function add(it, dir, who) {
+  function add(it, dir, who, meta) {
     if (!it || !A.has('historyAdd')) return;
     const pc = who || A.st.pc || {};
     const e = { id: A.rid(), dir, name: String(it.name || 'File'), size: +it.size || 0, time: Date.now(), pc: pc.id || '', pcName: pc.name || X.pcName(),
       how: who ? who.how : dir === 'out' ? 'fling' : 'pc', ok: true };
     if (it.path) e.path = it.path; else if (it.id) e.libId = String(it.id);
     if (it.dir) e.kind = 'folder'; else if (it.kind) e.kind = String(it.kind);
+    const via = (meta && meta.via) || (!who && A.st.pc && A.st.pc.via) || '';
+    if (via) e.via = String(via);
+    if (meta && +meta.bps > 1024 && (+it.size || 0) >= 65536) e.bps = Math.round(+meta.bps);
     queue.push(e);
     if (!flushT) flushT = setTimeout(flush, 0);
   }
@@ -32,7 +36,7 @@
     if (batch.length) A.nc('historyAdd', JSON.stringify(batch.length === 1 ? batch[0] : batch));
     if (queue.length) flushT = setTimeout(flush, 40);
   }
-  A.on('sent', (items) => { for (const it of (items || []).slice(0, 300)) add(it, 'out'); });   // the app keeps 300
+  A.on('sent', (items, meta) => { for (const it of (items || []).slice(0, 300)) add(it, 'out', null, meta); });   // the app keeps 300
   A.on('native', (e) => {
     // (files received, from the PC or another phone: the app puts those in History itself, so one that arrived while
     // the page was being made again is there too)
@@ -96,6 +100,17 @@
       refocus();
       return;
     }
+    const okList = list.filter((e) => e.ok !== false);
+    if (okList.length) {
+      let bytes = 0;
+      for (const e of okList) bytes += (+e.size > 0 ? +e.size : 0);
+      const sum = h('div', 'fhsum');
+      const chk = h('span', 'fhchk');
+      chk.appendChild(A.svgEl(A.icons.check));
+      const txt = h('span', 'fhst', okList.length + (okList.length === 1 ? ' transfer' : ' transfers') + (bytes > 0 ? ' · ' + A.fmtSize(bytes) + ' moved' : ''));
+      sum.append(chk, txt);
+      body.appendChild(sum);
+    }
     const keep = new Map();
     let group = null, card = null;
     for (const e of list) {
@@ -109,7 +124,7 @@
         g.appendChild(card);
         body.appendChild(g);
       }
-      const sig = JSON.stringify([e.dir, e.name, e.size, e.time, e.ok, e.why, e.pcName, e.how, e.kind, e.path, e.libId, gone.has(e.libId)]);
+      const sig = JSON.stringify([e.dir, e.name, e.size, e.time, e.ok, e.why, e.pcName, e.how, e.kind, e.via, e.bps, e.path, e.libId, gone.has(e.libId)]);
       let m = made.get(String(e.id));
       if (!m || m.sig !== sig || keep.has(String(e.id))) m = { sig, el: row(e) };
       keep.set(String(e.id), m);
@@ -135,6 +150,8 @@
     if (bad) sm.appendChild(h('span', 'fbad', (WHY[e.why] || (e.dir === 'in' ? 'Didn’t arrive' : 'Didn’t send')) + ' · '));
     const bits = [e.kind === 'folder' ? 'Folder' : A.fmtSize(e.size), (e.dir === 'in' ? 'From ' : 'To ') + (X.clean(e.pcName) || 'your PC')];
     if (HOW[e.how]) bits.push(HOW[e.how]);
+    if (!bad && VIA[e.via]) bits.push(VIA[e.via]);
+    if (!bad && +e.bps > 1024) bits.push(A.fmtSize(+e.bps) + '/s');
     if (e.libId && !e.path && gone.has(e.libId)) bits.push('No longer in Flick');
     bits.forEach((b, i) => { if (i) sm.appendChild(document.createTextNode(' · ')); sm.appendChild(h('span', 'fbit', b)); });   // lines break between parts
     tx.appendChild(sm);

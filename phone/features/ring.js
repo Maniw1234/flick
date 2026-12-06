@@ -29,7 +29,7 @@
   // anywhere counts (the phone may be face down under a cushion); not the touch that was already going on
   el.addEventListener('click', () => { if (performance.now() - shownAt > 600) stop(); });
   el.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); stopBtn.focus(); } });
-  const others = () => Array.from(document.body.children).filter((c) => c !== el && c.id !== 'toast' && c.tagName !== 'SCRIPT');
+  const others = () => Array.from(document.body.children).filter((c) => c !== el && c.id !== 'toast' && c.id !== 'said' && c.tagName !== 'SCRIPT' && !c.classList.contains('fshield'));
 
   // who is looking for it: the PC, or another phone (its name)
   function show(sec, from) {

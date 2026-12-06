@@ -43,8 +43,8 @@ const LIMITS = {
 };
 
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
-    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; " +
+    "manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',             // the token is in the URL
   'Cache-Control': 'no-store',
@@ -76,6 +76,8 @@ const DL_TYPES = {
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
+// safe raster image extensions allowed for inline browser thumbnails (never svg/html/script)
+const PREVIEW_IMAGES = { jpg: 1, jpeg: 1, png: 1, gif: 1, webp: 1 };
 
 const key = (bytes) => crypto.randomBytes(bytes).toString('base64url');
 const TOKEN_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -266,6 +268,7 @@ class WebShare extends EventEmitter {
     const now = mono();
     return [...this.sessions.values()].filter((s) => s.state === 'ok' || s.state === 'pending' || s.state === 'denied').map((s) => ({
       id: s.id, device: s.device, address: s.address, state: s.state, since: s.created,
+      code: s.state === 'pending' ? s.code : undefined,
       away: s.state === 'ok' && !s.waiters.size && now - s.seen > this.limits.awayMs, sending: s.uploads.size, getting: s.downloads.size,
     }));
   }
@@ -317,9 +320,10 @@ class WebShare extends EventEmitter {
       if (!get) return this._plain(res, 405);
       const d = /^\/dl\/([A-Za-z0-9_-]{22})\/([A-Za-z0-9_-]{12})(?:\/[^/]*)?$/.exec(rest);
       if (!d) return this._plain(res, 404);
-      return this._download(req, res, d[1], d[2]);
+      return this._download(req, res, d[1], d[2], u.searchParams.get('inline') === '1');
     }
     if (!sameOrigin) return this._plain(res, 403);
+    if (rest === '/manifest.webmanifest') { if (!get) return this._plain(res, 405); return this._manifest(req, res); }
     const ASSETS = { '/web.js': 1, '/web.css': 1, '/inter.woff2': 1, '/icon.png': 1 };
     if (ASSETS[rest]) { if (!get) return this._plain(res, 405); return this._asset(req, res, rest.slice(1)); }
     if (!rest.startsWith('/api/')) return this._plain(res, 404);
@@ -443,6 +447,22 @@ class WebShare extends EventEmitter {
   _page(req, res) {
     const html = this._read(path.join(this.webDir, 'index.html')).toString('utf8').replace(/__BASE__/g, '/w/' + this.token + '/');
     this._send(req, res, Buffer.from(html), 'text/html; charset=utf-8');
+  }
+
+  _manifest(req, res) {
+    const base = '/w/' + this.token + '/';
+    const pcName = this.server && this.server.name ? String(this.server.name) : '';
+    const m = {
+      name: pcName ? 'Flick · ' + pcName : 'Flick',
+      short_name: 'Flick',
+      start_url: base,
+      scope: base,
+      display: 'standalone',
+      background_color: '#000000',
+      theme_color: '#000000',
+      icons: [{ src: base + 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' }],
+    };
+    this._send(req, res, Buffer.from(JSON.stringify(m)), 'application/manifest+json; charset=utf-8');
   }
 
   _asset(req, res, name) {
@@ -593,7 +613,10 @@ class WebShare extends EventEmitter {
     if (s.state === 'ok' && this.token) {
       v.where = this.where() || '';
       const base = '/w/' + this.token + '/dl/' + s.dl + '/';
-      v.files = [...this.files.values()].reverse().map((f) => ({ id: f.id, name: f.name, size: f.size, url: base + f.id + '/' + encodeURIComponent(f.name) }));
+      v.files = [...this.files.values()].reverse().map((f) => {
+        const ext = String(((/\.([^.]+)$/.exec(f.name) || [])[1]) || '').toLowerCase();
+        return { id: f.id, name: f.name, size: f.size, url: base + f.id + '/' + encodeURIComponent(f.name), img: !!PREVIEW_IMAGES[ext] };
+      });
     }
     if (s.state === 'pending') v.code = s.code;
     if (s.state === 'denied') v.wait = Math.max(0, Math.ceil(((this.cool.get(s.address) || 0) - mono()) / 1000));
@@ -792,7 +815,7 @@ class WebShare extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- downloads
-  _download(req, res, dl, fid) {
+  _download(req, res, dl, fid, inline) {
     const s = this.byDl.get(dl);
     const f = this.files.get(fid);
     if (!s || s.state !== 'ok' || s.address !== this._addr(req) || !f) return this._plain(res, 404);
@@ -817,11 +840,12 @@ class WebShare extends EventEmitter {
         }
         partial = true;
       }
-      const ext = (/\.([^.]+)$/.exec(f.name) || [])[1];
+      const ext = String(((/\.([^.]+)$/.exec(f.name) || [])[1]) || '').toLowerCase();
+      const allowInline = !!inline && !!PREVIEW_IMAGES[ext];
       const headers = this._headers({
-        'Content-Type': DL_TYPES[String(ext || '').toLowerCase()] || 'application/octet-stream',
+        'Content-Type': DL_TYPES[ext] || 'application/octet-stream',
         'Content-Length': size ? end - start + 1 : 0,
-        'Content-Disposition': contentDisposition(f.name),
+        'Content-Disposition': allowInline ? 'inline' : contentDisposition(f.name),
         'Accept-Ranges': 'bytes',
         'ETag': etag,
         'Last-Modified': st.mtime.toUTCString(),
@@ -833,9 +857,8 @@ class WebShare extends EventEmitter {
       const rs = fs.createReadStream(f.path, { start, end, highWaterMark: 256 * 1024 });
       s.downloads.add(res); f.streams.add(res); this.downloading++;
       this._stateSoon();
-      // A whole file a browser downloads: how far it got, for the window's Transfers (main.js). Not a range: that's a
-      // player seeking, or a download carrying on, whose bytes say nothing about the file as a whole.
-      const dl = partial ? null : { id: key(6), sent: 0, at: 0 };
+      // A whole file a browser downloads: how far it got, for the window's Transfers (main.js). Not a range or inline preview.
+      const dl = (partial || allowInline) ? null : { id: key(6), sent: 0, at: 0 };
       if (dl) this.emit('download-start', { id: dl.id, device: s.device, name: f.name, total: size });
       let closed = false, lastTouch = 0;
       res.on('close', () => {

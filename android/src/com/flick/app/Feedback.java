@@ -27,6 +27,7 @@ final class Feedback {
     static final String CH = "feedback";
     private static final int NOTE_ID = 61;
     private static final Object FLUSH = new Object();
+    private static final SecureRandom RNG = new SecureRandom();
     private static volatile boolean flushing;
     // its own thread: a post on a slow network takes up to half a minute, and nothing else should wait behind it
     private static final ExecutorService ONE = Transfers.pool("flick-feedback", 1);
@@ -141,8 +142,7 @@ final class Feedback {
     /** flush() off the calling thread, when something waits. */
     static void flushLater(Context ctx) {
         final Context c = ctx.getApplicationContext();
-        if (!outbox(c).isFile()) return;
-        run(new Runnable() { @Override public void run() { flush(c); } });
+        run(new Runnable() { @Override public void run() { if (outbox(c).isFile()) flush(c); } });
     }
 
     private static void run(final Runnable r) {
@@ -187,7 +187,7 @@ final class Feedback {
 
     private static String newId() {
         byte[] b = new byte[6];
-        new SecureRandom().nextBytes(b);
+        RNG.nextBytes(b);
         StringBuilder s = new StringBuilder();
         for (byte x : b) s.append(String.format(Locale.US, "%02x", x & 0xff));
         return s.toString();

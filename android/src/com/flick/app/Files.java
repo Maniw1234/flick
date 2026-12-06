@@ -183,9 +183,9 @@ final class Files {
                     @Override public int compare(File a, File b) { long x = mt.get(a), y = mt.get(b); return x == y ? 0 : (x > y ? -1 : 1); }
                 });
                 Map<String, long[]> media = files.isEmpty() ? new HashMap<String, long[]>() : mediaInDir(c, d, cancel);
-                for (File k : dirs) items.put(dirJson(k));
+                for (File k : dirs) { stop(cancel); items.put(dirJson(k)); }
                 stop(cancel);
-                for (File f : files) items.put(fileJson(f, media.get(f.getPath()), mt.get(f)));
+                for (File f : files) { stop(cancel); items.put(fileJson(f, media.get(f.getPath()), mt.get(f))); }
             }
             boolean isRoot = d.getCanonicalPath().equals(rootReal());
             out.put("path", d.getPath());
@@ -217,7 +217,7 @@ final class Files {
         return m;
     }
 
-    private static String escapeLike(String s) { return s.replace("%", "\\%").replace("_", "\\_"); }
+    private static String escapeLike(String s) { return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"); }
 
     /** MediaStore's paths (_data) of these items of one type (mt: 1 image, 2 audio, 3 video), by id. */
     static Map<Long, String> mediaPaths(Context c, int mt, Collection<Long> ids) {

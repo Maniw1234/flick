@@ -43,7 +43,9 @@
 .fapp.muted .fan { color: var(--sub); }
 
 /* the history view */
-.whead .fclear { margin-left: auto; padding: 4px 6px; font-size: 13px; }
+.fhhead-acts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.whead .ffolder, .whead .fclear { padding: 4px 6px; font-size: 13px; }
+.fhsum { margin: 2px 2px 10px; padding: 7px 10px; border-radius: 6px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); color: var(--sub); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .fday { color: var(--sub); font-size: 12px; font-weight: 600; margin: 16px 2px 6px; }
 .fday:first-child { margin-top: 6px; }
 .fh { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; min-width: 0; }

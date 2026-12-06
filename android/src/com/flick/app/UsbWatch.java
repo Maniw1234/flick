@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.provider.Settings;
 
 import org.json.JSONObject;
@@ -39,9 +40,11 @@ final class UsbWatch {
         if (started) { report(); return; }
         app = c.getApplicationContext();
         try {
-            Intent sticky = app.registerReceiver(new BroadcastReceiver() {
+            BroadcastReceiver r = new BroadcastReceiver() {
                 @Override public void onReceive(Context ctx, Intent i) { onState(i); }
-            }, new IntentFilter(USB_STATE));
+            };
+            IntentFilter f = new IntentFilter(USB_STATE);
+            Intent sticky = Build.VERSION.SDK_INT >= 33 ? app.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) : app.registerReceiver(r, f);
             started = true;
             if (sticky != null) onState(sticky);
         } catch (Throwable e) { Bg.warn("usb", e); }
@@ -59,16 +62,26 @@ final class UsbWatch {
 
     private static void onState(Intent i) {
         if (i == null) return;
-        boolean c = i.getBooleanExtra("connected", false);
-        boolean t = c && (i.getBooleanExtra("rndis", false) || i.getBooleanExtra("ncm", false) || cableNetwork());
-        boolean p = c && i.getBooleanExtra("accessory", false);
+        final boolean c = i.getBooleanExtra("connected", false);
+        final boolean t = c && (i.getBooleanExtra("rndis", false) || i.getBooleanExtra("ncm", false));
+        final boolean p = c && i.getBooleanExtra("accessory", false);
         set(c, t, p);
-        // tethering just turned on: its network comes up a moment later (looked for a few times)
+        // Check for a USB network interface off the main thread, and re-check while tethering comes up.
         if (c && !t) {
+            checkCableNetworkAsync();
             for (int k = 1; k <= 6; k++) {
-                Bg.mainDelayed(new Runnable() { @Override public void run() { if (cable && !tether && cableNetwork()) set(true, true, phone); } }, k * 1000L);
+                Bg.mainDelayed(new Runnable() { @Override public void run() { checkCableNetworkAsync(); } }, k * 1000L);
             }
         }
+    }
+
+    private static void checkCableNetworkAsync() {
+        if (!cable || tether) return;
+        Bg.run("usb-net", new Runnable() {
+            @Override public void run() {
+                if (cable && !tether && cableNetwork()) set(true, true, phone);
+            }
+        });
     }
 
     private static void set(boolean c, boolean t, boolean p) {
@@ -95,8 +108,8 @@ final class UsbWatch {
         return false;
     }
 
-    /** Opens Android's screen with the USB tethering switch (its own, a maker's, or the network settings). */
-    static boolean openTethering(Context c) {
+    /** Resolves Android's screen with the USB tethering switch (or null when unavailable). */
+    static Intent tetheringIntent(Context c) {
         Intent[] tries = {
             new Intent(Intent.ACTION_MAIN).setClassName("com.android.settings", "com.android.settings.TetherSettings"),
             new Intent(Intent.ACTION_MAIN).setClassName("com.android.settings", "com.android.settings.Settings$TetherSettingsActivity"),
@@ -107,10 +120,16 @@ final class UsbWatch {
             try {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (pm != null && i.resolveActivity(pm) == null) continue;
-                c.startActivity(i);
-                return true;
+                return i;
             } catch (Throwable e) { /* the next */ }
         }
-        return false;
+        return null;
+    }
+
+    /** Opens Android's screen with the USB tethering switch (its own, a maker's, or the network settings). */
+    static boolean openTethering(Context c) {
+        Intent i = tetheringIntent(c);
+        if (i == null) return false;
+        try { c.startActivity(i); return true; } catch (Throwable e) { return false; }
     }
 }

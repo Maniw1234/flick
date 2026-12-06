@@ -233,8 +233,11 @@
     rect: () => { const z = cur() && cur()._z; const r = z && (z.querySelector('img,video') || z).getBoundingClientRect(); return r && r.width ? r : null; },
     close: (fade) => { if (S.open) close(fade); },
   };
+  let before = null;
+  const calm = (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { return { matches: false }; } })();
   function open(it, rect) {
     if (S.open || !it || it.dir) return;
+    before = document.activeElement;
     let list = A.viewFiles();
     let i = list.findIndex((x) => x.id === it.id);
     if (i < 0) { list = [it]; i = 0; }
@@ -277,18 +280,23 @@
     if (s._vid) s._vid.pause();
     hint.style.opacity = '0';
     X.block('preview', screens(), false);
+    const prevFocus = before;
+    before = null;
+    if (prevFocus && prevFocus !== document.body && prevFocus.isConnected && !prevFocus.closest('[data-fblock]') && typeof prevFocus.focus === 'function') {
+      try { prevFocus.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
     // back onto its card, when it's a picture shown whole; otherwise it fades
     let r = null;
     if (!fade && it && kind(it) !== 'file' && Z.s <= 1.01 && Math.abs(S.dx) < 2) { A.showItem(it.id); r = A.cardRect(it.id); }
     const from = getComputedStyle(s._z).transform, fromO = getComputedStyle(bg).opacity;
-    const ms = 260;
+    const ms = calm.matches ? 0 : 260;
     if (r) {
       const to = cardTf(r, fit(s));
       ani(s, [{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: to.clip }], { duration: ms, easing: ease, fill: 'forwards' });
       ani(s._z, [{ transform: from === 'none' ? 'none' : from }, { transform: to.tf }], { duration: ms, easing: ease, fill: 'forwards' });
-    } else ani(s._z, [{ opacity: getComputedStyle(s._z).opacity }, { opacity: 0, transform: (from === 'none' ? '' : from + ' ') + 'scale(.94)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+    } else ani(s._z, [{ opacity: getComputedStyle(s._z).opacity }, { opacity: 0, transform: (from === 'none' ? '' : from + ' ') + 'scale(.94)' }], { duration: calm.matches ? 0 : 200, easing: 'ease-in', fill: 'forwards' });
     ani(bg, [{ opacity: fromO }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
-    for (const e of [top, bot]) ani(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+    for (const e of [top, bot]) ani(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 0 }], { duration: calm.matches ? 0 : 160, fill: 'forwards' });
     setTimeout(() => {
       if (S.open) return;                          // opened again meanwhile
       el.hidden = true;
@@ -300,7 +308,12 @@
   }
   // (its own animations are kept as they start: Element.getAnimations is newer than Android 9's WebView, and calling it
   // there stopped the preview opening at all)
-  function ani(x, k, o) { const a = x.animate(k, o); anims.push(a); return a; }
+  function ani(x, k, o) {
+    const opts = calm.matches ? Object.assign({}, o, { duration: 0 }) : o;
+    const a = x.animate(k, opts);
+    anims.push(a);
+    return a;
+  }
   function settle() {
     for (const a of anims.splice(0)) a.cancel();
     if (el.getAnimations) for (const x of [el, bg, top, bot].concat(slides, slides.map((y) => y._z))) for (const a of x.getAnimations()) a.cancel();

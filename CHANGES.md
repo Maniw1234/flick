@@ -1,5 +1,21 @@
 # Changes
 
+## 2.1.1
+
+Faster, cleaner, and more reliable on Android and PC. In short:
+
+- **Faster startup and transfers.** Fixed a background thread leak and moved USB and feedback checks off the main thread.
+- **Richer phone UI.** Added live Wi-Fi/USB link & speed status, 1-tap folder pinning, Hold to connect, Copy link on Get PC, and History totals.
+- **Better Share with a browser & reliability.** Added PWA install support, photo gallery previews, fixed 4-digit browser codes, and a11y fixes.
+
+Everything that changed:
+
+- **Android performance and stability.** `Transfers.hold()` now uses a static path instead of creating a new `Transfers` instance (and leaking two executor pools) on every background transfer start/stop. USB network interface discovery and feedback outbox checks run off the UI thread, startup reads the existing WebView user agent instead of blocking on `WebSettings.getDefaultUserAgent`, thumbnail cache locking uses a fixed striped lock table, file-list cancellation responds inside directory loops, `Library.makeThumb` closes its output stream in `finally`, `UsbPeer.openAccessory` closes its file descriptor on runtime errors, `Ringer` preserves the original ringing device when already ringing, and `TlsProxy.sha256` uses locale-independent hex encoding.
+- **Android 14/15/16 and Google Play polish.** Added `RECEIVER_NOT_EXPORTED` for runtime USB broadcast receivers on API 33+, used the typed API 33+ `getParcelableExtra` overload in `UsbPeer`, guarded GitHub APK update checks and installer cleanup on Google Play builds, forwarded left and right display cutout/navigation insets to the phone UI, gated deprecated `setDecorFitsSystemWindows` on API 35+, and updated the crash screen to use edge-to-edge white status icons with Play-ready feedback instructions.
+- **Live link status, quick pinning, History & feedback.** The phone header now shows the live connection transport (`USB cable`, `5 GHz Wi-Fi`, `Bluetooth`), active transfer speed, and a subtle `5 GHz is faster` hint when sending large files over 2.4 GHz Wi-Fi (tapping opens device switching). Subfolders show a one-tap Pin/Unpin button right in the header bar for custom folder tabs. Phone and PC History now display total transfers/bytes, transport used, and transfer speed, plus a quick **Open folder** button in PC History. After 3 completed transfers, the phone shows a gentle, one-time dismissible card pointing to Settings › Send feedback.
+- **Phone UI/UX and accessibility.** Added a "Hold to connect" label under the Connect button, a progressive right-edge scroll fade on the Files filter chips, a one-tap Copy button and updated Step 3 code instructions on the Get PC page, a cleaner bottom fade and badge clearance on text file thumbnails, an accurate "Files from your PC" subtitle, and a dimmed Send button when nothing is selected. Moved Advanced settings above Help (matching the PC layout), renamed Notifications to "Background & notifications", fixed the stale hotspot button name in the unreachable-PC help text, fixed stacked feature-page Back handling, fixed keyboard/focus handling and reduced-motion behavior in the first-time tour and file preview, fixed phone-to-phone scanning ref-counts on pause/resume, and fixed SQLite `LIKE` backslash escaping when searching files.
+- **PC Share with a browser.** Added an installable web app manifest (`manifest.webmanifest`) and mobile web-app tags, a photo gallery grid with a full-screen lightbox viewer for shared images, local upload thumbnails, and live upload speed (`MB/s`). Answering a pending browser request from the Share list now always shows the 4-digit security verification code.
+
 ## 2.1.0
 
 **Updating from Flick 2.0.0 or older: install this version yourself, once.** Download it from this page and install it

@@ -68,7 +68,8 @@
   }
 
   // ---- the overlay
-  let el = null, step = 0, waitT = 0, sx = null, blocked = [];
+  let el = null, step = 0, waitT = 0, sx = null, blocked = [], before = null;
+  const calm = (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { return { matches: false }; } })();
   function build() {
     el = h('div', 'ftips');
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'fTipsT');
@@ -110,7 +111,11 @@
     for (let k = 0; k < p.dots.children.length; k++) p.dots.children[k].classList.toggle('on', k === i);
     p.next.textContent = i < STEPS.length - 1 ? 'Next' : 'Done';
     p.skip.hidden = i === STEPS.length - 1;
-    for (const e of [p.stage, p.t, p.l]) e.animate([{ opacity: 0, transform: 'translateX(' + (fwd ? 18 : -18) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    // Animate opacity on stage (never override CSS scaleX(-1) flip or short-screen scale(.66) transforms) and honor reduced motion.
+    if (!calm.matches && typeof p.t.animate === 'function') {
+      p.stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+      for (const e of [p.t, p.l]) e.animate([{ opacity: 0, transform: 'translateX(' + (fwd ? 18 : -18) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)' });
+    }
   }
   function isOpen() { return !!(el && !el.hidden && !el.classList.contains('closing')); }
   function show() {
@@ -119,11 +124,12 @@
     if (document.querySelector('.fphask')) { waitT = setTimeout(show, 800); return; }
     A.pref.set('tips', '1');                          // once, even if Flick is closed halfway
     if (!el) build();
+    before = document.activeElement;
     el.hidden = false;
     el.classList.remove('closing');
     // (not the shield a closing Settings leaves for a moment, "Show tips again": taken off the page while out of reach,
     // it stayed so, and let taps through from then on)
-    blocked = Array.from(document.body.children).filter((c) => c !== el && c.id !== 'toast' && c.tagName !== 'SCRIPT' && !c.classList.contains('fshield'));
+    blocked = Array.from(document.body.children).filter((c) => c !== el && c.id !== 'toast' && c.id !== 'said' && c.tagName !== 'SCRIPT' && !c.classList.contains('fshield'));
     X.block('tips', blocked, true);
     step = 0;
     go(0);
@@ -135,8 +141,25 @@
     X.block('tips', blocked.concat(Array.from(document.body.children)), false);
     blocked = [];
     setTimeout(() => { if (el.classList.contains('closing')) { el.hidden = true; el.classList.remove('closing'); el._p.stage.innerHTML = ''; } }, 220);
+    if (before && before !== document.body && before.isConnected && !before.closest('[data-fblock]') && typeof before.focus === 'function') {
+      try { before.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+    before = null;
+    if (A.uncovered) A.uncovered();
     return true;
   }
+  window.addEventListener('keydown', (e) => {
+    if (!isOpen() || document.querySelector('.fphask')) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
+    if (e.key === 'ArrowRight') { e.preventDefault(); e.stopImmediatePropagation(); if (step < STEPS.length - 1) go(step + 1); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopImmediatePropagation(); if (step > 0) go(step - 1); return; }
+    if (e.key !== 'Tab') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const p = el._p;
+    const f = [p.skip, p.next].filter((x) => !x.hidden);
+    const i = f.indexOf(document.activeElement);
+    if (f.length) f[(i < 0 ? 0 : i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+  }, true);
   X.back(90, finish);
 
   // ---- when: the first time a PC this phone paired with is connected, once the file browser is on screen

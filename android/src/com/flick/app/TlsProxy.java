@@ -529,7 +529,7 @@ final class TlsProxy {
         try {
             byte[] d = MessageDigest.getInstance("SHA-256").digest(b);
             StringBuilder s = new StringBuilder(64);
-            for (byte x : d) s.append(String.format("%02x", x));
+            for (byte x : d) s.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
             return s.toString();
         } catch (Exception e) { return ""; }
     }

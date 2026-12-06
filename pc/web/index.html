@@ -9,7 +9,12 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flick">
 <title>Flick</title>
+<link rel="manifest" href="__BASE__manifest.webmanifest">
 <link rel="icon" href="__BASE__icon.png">
 <link rel="apple-touch-icon" href="__BASE__icon.png">
 <link rel="stylesheet" href="__BASE__web.css">
@@ -56,6 +61,7 @@
 
     <section class="card get" id="getCard">
       <h2>From <span class="pcname"></span></h2>
+      <div class="pgrid" id="pgrid" hidden></div>
       <ul class="list" id="downs"></ul>
       <p class="empty" id="downsEmpty">Nothing here yet. Files added for browsers in Flick on <span class="pcname"></span> show up here.</p>
     </section>
@@ -73,5 +79,15 @@
   </main>
 </div>
 <div class="drop" id="drop" hidden><div>Drop to send to <span class="pcname"></span></div></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
+  <div class="lbbar">
+    <div class="lbmeta"><span class="lbnm" id="lbName"></span><span class="lbsz" id="lbSize"></span></div>
+    <div class="lbacts">
+      <a class="pill" id="lbDl" download>Download</a>
+      <button class="lbx" id="lbClose" type="button" aria-label="Close preview">&times;</button>
+    </div>
+  </div>
+  <div class="lbstage" id="lbStage"><img id="lbImg" alt=""></div>
+</div>
 </body>
 </html>
