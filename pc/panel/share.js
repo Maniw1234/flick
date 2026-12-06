@@ -162,7 +162,7 @@
       } else if (b.state === 'pending' && b.id !== askId) {
         const a = el('button', 'link', 'Answer');
         a.type = 'button'; a.dataset.k = 'answer';
-        a.onclick = () => ask({ id: b.id, device: b.device, address: b.address });
+        a.onclick = () => ask({ id: b.id, device: b.device, address: b.address, code: b.code });
         row.appendChild(a);
       }
       bl.appendChild(row);

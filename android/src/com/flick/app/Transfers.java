@@ -107,13 +107,15 @@ final class Transfers {
     private static WifiManager.WifiLock wifiLock, wifiFast;
     private static PowerManager.WakeLock wakeLock;
 
-    private void busy(boolean on) {
+    private void busy(boolean on) { busy(ctx, on); }
+
+    private static void busy(Context c, boolean on) {
         synchronized (BUSY) {
             if (on) {
                 if (++active != 1) return;
                 try {
                     if (wifiLock == null) {
-                        WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                        WifiManager wm = (WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
                         if (wm != null) {
                             @SuppressWarnings("deprecation")
                             int high = WifiManager.WIFI_MODE_FULL_HIGH_PERF;
@@ -130,18 +132,18 @@ final class Transfers {
                 } catch (Throwable e) { /* speed only */ }
                 try {
                     if (wakeLock == null) {
-                        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
                         if (pm != null) { wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "flick:transfer"); wakeLock.setReferenceCounted(false); }
                     }
                     if (wakeLock != null) wakeLock.acquire();
                 } catch (Throwable e) { /* the transfer still runs while the phone is awake */ }
-                TransferService.want(ctx, true);
+                TransferService.want(c, true);
             } else {
                 if (active == 0 || --active != 0) return;
                 try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Throwable e) { /* ignore */ }
                 try { if (wifiFast != null && wifiFast.isHeld()) wifiFast.release(); } catch (Throwable e) { /* ignore */ }
                 try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable e) { /* ignore */ }
-                TransferService.want(ctx, false);
+                TransferService.want(c, false);
             }
         }
     }
@@ -575,7 +577,7 @@ final class Transfers {
      * A send from a tile, the widget or folder sync counts as a transfer too: the same count, locks and service as the
      * page's own (so neither stops the other's). Calls come in pairs (on, then off); any thread.
      */
-    static void hold(Context c, boolean on) { new Transfers(c, null, null).busy(on); }
+    static void hold(Context c, boolean on) { busy(c.getApplicationContext(), on); }
 
     // Other phones looking for this one (Peers) find it while Flick is on screen: many Wi-Fi chips drop the broadcasts
     // they ask with unless an app asks for them. (A paired phone is reached at its address anyway.)

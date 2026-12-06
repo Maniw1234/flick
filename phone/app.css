@@ -1,5 +1,5 @@
 @font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
-:root { --top: 28px; --bottom: 16px; --corner: 34px; }
+:root { --top: 28px; --bottom: 16px; --left: 0px; --right: 0px; --corner: 34px; }
 /* the animations' colours (chosen on the PC or in Settings › Advanced settings); the edge glow takes the colours of the
    one a card flies with (data-look: Surprise me picks one for each) */
 body, body[data-theme="meteor"] {
@@ -77,11 +77,14 @@ html.files #main { opacity: 1; pointer-events: auto; transform: none; }
 @keyframes breathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .l2.searching { animation: none; } }
 .l3 { margin-top: 6px; font-size: 13px; color: #8e8e93; font-weight: 500; }
-#connect { position: absolute; left: 50%; top: 61%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%;
-  background: #fff; color: #3a3a3c; box-shadow: 0 0 0 0 rgba(255,255,255,0.25), 0 10px 40px rgba(255,45,120,0.25);
+#connect { position: absolute; left: 50%; top: 58%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%;
+  background: #fff; color: #3a3a3c; box-shadow: 0 0 0 8px rgba(255,255,255,0.06), 0 12px 42px rgba(255,45,120,0.24);
   transition: transform .25s cubic-bezier(.2,1.4,.3,1), box-shadow .3s, opacity .3s; touch-action: none; }
 #connect[aria-disabled="true"] { opacity: .35; }
-#connect.down { transform: scale(.9); }
+#connect.down { transform: scale(.9); box-shadow: 0 0 0 12px rgba(255,255,255,0.1), 0 8px 34px rgba(255,45,120,0.3); }
+.clbl { position: absolute; left: 0; right: 0; top: calc(58% + 66px); text-align: center; font-size: 13px; font-weight: 600; color: #8e8e93; letter-spacing: 0.01em; pointer-events: none; transition: opacity .25s; }
+#connect[aria-disabled="true"] + .clbl { opacity: 0; }
+#connect.down + .clbl { opacity: .65; }
 #connect .ico { position: absolute; top: 22px; right: 22px; bottom: 22px; left: 22px; inset: 22px; width: 48px; height: 48px; transition: transform .3s; }
 #connect .ring { position: absolute; top: -9px; right: -9px; bottom: -9px; left: -9px; inset: -9px; width: 110px; height: 110px; transform: rotate(-90deg); overflow: visible; }
 #connect .ring circle { fill: none; stroke-width: 4; }
@@ -110,7 +113,8 @@ html.files #main { opacity: 1; pointer-events: auto; transform: none; }
   #pair { overflow-y: auto; overscroll-behavior: contain; }
   .ptext { margin-top: calc(var(--top) + 3vh); }
   body.ubar .ptext { margin-top: calc(var(--top) + 16px + var(--ubh, 56px)); }   /* (under the USB bar: it covered the lines) */
-  #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 14px; }
+  #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 8px; }
+  .clbl { position: static; flex: none; margin: 0 0 10px; }
   .pfoot { position: static; flex: none; margin-top: auto; padding-bottom: calc(var(--bottom) + 16px); }
 }
 /* a small phone: the same, the text and the button in the middle of the room the hint leaves (at 640 px the longest
@@ -119,7 +123,8 @@ html.files #main { opacity: 1; pointer-events: auto; transform: none; }
   #pair { overflow-y: auto; overscroll-behavior: contain; padding-top: var(--top); }
   body.ubar #pair { padding-top: calc(var(--top) + 16px + var(--ubh, 56px)); }
   .ptext { margin-top: auto; }
-  #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 14px; }
+  #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 8px; }
+  .clbl { position: static; flex: none; margin: 0 0 10px; }
   .pfoot { position: static; flex: none; margin-top: auto; padding-bottom: calc(var(--bottom) + 16px); }
 }
 /* large text (app.js: Android's font size at 125% or more): the same, on any phone (the lines grew down over the button,
@@ -127,12 +132,13 @@ html.files #main { opacity: 1; pointer-events: auto; transform: none; }
 .bigtext #pair { overflow-y: auto; overscroll-behavior: contain; padding-top: var(--top); }
 .bigtext body.ubar #pair { padding-top: calc(var(--top) + 16px + var(--ubh, 56px)); }
 .bigtext .ptext { margin-top: auto; }
-.bigtext #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 14px; }
+.bigtext #connect { position: relative; flex: none; left: auto; top: auto; margin: 22px 0 8px; }
+.bigtext .clbl { position: static; flex: none; margin: 0 0 10px; }
 .bigtext .pfoot { position: static; flex: none; margin-top: auto; padding-bottom: calc(var(--bottom) + 16px); }
 
 /* ---------------- header (file manager) ---------------- */
 :root { --hdr: 104px; }
-#hdr { position: absolute; left: 0; right: 0; top: 0; z-index: 4; padding: calc(var(--top) + 6px) 0 10px;
+#hdr { position: absolute; left: 0; right: 0; top: 0; z-index: 4; padding: calc(var(--top) + 6px) var(--right) 10px var(--left);
   background: linear-gradient(180deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.78) 70%, rgba(0,0,0,0) 100%);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .hrow { display: flex; align-items: center; gap: 4px; padding: 0 16px; min-height: 44px; }   /* (min: it grows with large text) */
@@ -142,7 +148,16 @@ html.files #main { opacity: 1; pointer-events: auto; transform: none; }
 .htext { min-width: 0; flex: 1; }
 .htitle { font-size: calc(26px * var(--hz, 1)); font-weight: 760; letter-spacing: -0.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; text-align: left; }
 .hsub { font-size: 12px; color: #8e8e93; font-weight: 550; margin-top: 1px; min-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsub.link { cursor: pointer; }
+.hsub .ldot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #34c759; margin-right: 6px; vertical-align: 1px; }
+.hsub .ldot.warn { background: #ffd60a; }
+.hsub .ldot.off { background: #636366; }
+.hsub .lrate { color: #e5e5ea; font-variant-numeric: tabular-nums; font-weight: 650; }
+.hsub .lhint { color: #ffd60a; font-weight: 600; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px 10px; margin-bottom: -8px; scrollbar-width: none; touch-action: pan-x; }   /* (room below for the tabs' tap area, given back: nothing moves) */
+@supports (-webkit-mask-image: linear-gradient(#000, #000)) {
+  .chips { padding-right: 32px; -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 28px), transparent 100%); }
+}
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 32px; padding: 4px 14px; border-radius: 16px; background: rgba(255,255,255,0.09); color: #e5e5ea; font-size: 13.5px; font-weight: 620; white-space: nowrap; transition: background .2s, color .2s; }
 .chip.on { background: #fff; color: #000; }
@@ -410,9 +425,9 @@ body.upd-on #scroller { padding-bottom: calc(var(--bottom) + var(--tbh, 48px) + 
 #settings.closing { animation: slideout .2s ease forwards; }
 @keyframes slidein { from { transform: translateX(100%); } }
 @keyframes slideout { to { transform: translateX(100%); } }
-#settings .shdr { display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) 16px 4px; flex: none; }
+#settings .shdr { display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) calc(var(--right) + 16px) 4px calc(var(--left) + 16px); flex: none; }
 #settings .stitle2 { font-size: calc(30px * var(--hz, 1)); font-weight: 700; letter-spacing: -0.02em; }
-.sscroll { flex: 1; overflow-y: auto; padding: 0 16px calc(var(--bottom) + 28px); -webkit-overflow-scrolling: touch; }
+.sscroll { flex: 1; overflow-y: auto; padding: 0 calc(var(--right) + 16px) calc(var(--bottom) + 28px) calc(var(--left) + 16px); -webkit-overflow-scrolling: touch; }
 .sgroup { margin-top: 22px; }
 .sgroup h3 { margin: 0 0 7px 4px; font-size: 14px; font-weight: 600; color: #8e8e93; letter-spacing: -0.005em; }
 .scard { background: #1c1c1e; border-radius: 16px; overflow: hidden; }
@@ -426,7 +441,7 @@ button.srow:active { background: rgba(255,255,255,0.06); }
 .bigtext .srow.ctl .sv { max-width: none; flex: 1 1 auto; }
 .srow .sl b { display: block; font-size: 16px; font-weight: 550; line-height: 1.25; }
 .srow .sl small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.32; color: #8e8e93; }
-.srow .sv { color: #8e8e93; font-size: 15px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .sv { color: #a1a1a6; font-size: 15px; max-width: 52%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 .srow.nav::after { content: ''; width: 8px; height: 8px; border-right: 2px solid #5a5a5f; border-top: 2px solid #5a5a5f; transform: rotate(45deg); margin-left: 2px; flex: none; }
 .sbtn { flex: none; padding: 8px 14px; border-radius: 17px; background: rgba(255,255,255,0.1); color: #fff; font-size: 15px; font-weight: 600; }
 .sbtn:active { background: rgba(255,255,255,0.18); }
@@ -467,6 +482,7 @@ button.srow:active { background: rgba(255,255,255,0.06); }
 .hic:active { background: rgba(255,255,255,0.12); }
 .hic svg { width: 22px; height: 22px; }
 .hic.dot::after { content: ''; position: absolute; right: 6px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--ring); box-shadow: 0 0 6px var(--ring-glow); }
+.hic.pin-on { color: #8fb4ff; background: rgba(143,180,255,0.14); }
 body.selecting .hacts { display: none; }
 @media (max-width: 380px) { .htitle { font-size: calc(23px * var(--hz, 1)); } .hic { width: 34px; } }
 /* selecting: a count too long to share its line with Select all (large text) puts Select all under it */

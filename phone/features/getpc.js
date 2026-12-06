@@ -9,6 +9,22 @@
   const LINK = 'https://' + SHOWN;
   const page = X.page({ id: 'fGetPc', title: 'Get Flick for your PC' });
 
+  function copyLink(btn) {
+    A.haptic('tick');
+    let ok = false;
+    if (A.has('copyText')) ok = A.nc('copyText', 'Flick for your computer', LINK) === true;
+    if (!ok && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(LINK).catch(() => {});
+      ok = true;
+    }
+    if (!ok) { A.toast('Couldn’t copy link'); return; }
+    A.toast('Link copied', 1800);
+    if (btn) {
+      btn.textContent = 'Copied';
+      setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy'; }, 1800);
+    }
+  }
+
   function build() {
     const b = page.body;
     b.innerHTML = '';
@@ -19,18 +35,27 @@
     s1.appendChild(h('span', '', 'On your computer, open this address in a web browser:'));
     // (it may break only after a slash: "releases/late / st" was hard to type)
     const addr = h('div', 'gpaddr');
-    SHOWN.split('/').forEach((part, i) => { if (i) addr.append('/', h('wbr')); addr.append(part); });
-    addr.setAttribute('dir', 'ltr');
+    const url = h('span', 'gpurl');
+    SHOWN.split('/').forEach((part, i) => { if (i) url.append('/', h('wbr')); url.append(part); });
+    url.setAttribute('dir', 'ltr');
+    addr.appendChild(url);
+    if (A.has('copyText') || (navigator.clipboard && typeof navigator.clipboard.writeText === 'function')) {
+      const cp = h('button', 'gpcopy', 'Copy');
+      cp.type = 'button';
+      cp.setAttribute('aria-label', 'Copy download link');
+      cp.onclick = () => copyLink(cp);
+      addr.appendChild(cp);
+    }
     s1.appendChild(addr);
     ol.append(s1,
       h('li', '', 'Download Flick for your computer there, and open it.'),
-      h('li', '', 'With both on the same Wi-Fi, hold Connect here, then click Allow on your computer.'));
+      h('li', '', 'With both on the same Wi-Fi, hold Connect here, click Allow on your computer, and confirm both screens show the same code.'));
     w.appendChild(ol);
     if (A.has('shareText')) {
       const send = h('button', 'fbig gpsend', 'Send the link to your computer');
       send.onclick = () => { A.haptic('soft'); A.nc('shareText', 'Flick for your computer', LINK); };
       w.appendChild(send);
-      w.appendChild(h('p', 'gpnote', 'Email it or message it to yourself, or copy it.'));
+      w.appendChild(h('p', 'gpnote', 'Email it or message it to yourself, or copy it above.'));
     }
     b.appendChild(w);
   }

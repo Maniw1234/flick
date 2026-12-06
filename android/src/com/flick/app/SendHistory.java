@@ -93,6 +93,8 @@ final class SendHistory {
                 if (kind != null && kind.length() > 0) e.put("kind", kind);
                 e.put("how", "fling");
                 e.put("ok", ok);
+                String via = j.via();
+                if (via != null && via.length() > 0) e.put("via", via);
                 if (why != null) e.put("why", why);
                 a.put(e);
             } catch (Exception x) { /* that one isn't noted */ }

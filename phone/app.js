@@ -108,12 +108,14 @@
   // that ends in such a half loses it)
   const phoneName = () => cutName(String(settings.phoneName || '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(^|[^\ud800-\udbff])[\udc00-\udfff]/g, '$1').trim(), NAME_MAX) || DEVNAME;
   const root = document.documentElement.style;
-  function applyInsets(top, bottom) {
+  function applyInsets(top, bottom, left, right) {
     if (typeof top === 'number') root.setProperty('--top', Math.max(0, top) + 'px');
     if (typeof bottom === 'number') root.setProperty('--bottom', Math.max(0, bottom) + 'px');
+    if (typeof left === 'number') root.setProperty('--left', Math.max(0, left) + 'px');
+    if (typeof right === 'number') root.setProperty('--right', Math.max(0, right) + 'px');
     requestAnimationFrame(measureHeader);
   }
-  applyInsets(INFO.top, INFO.bottom);
+  applyInsets(INFO.top, INFO.bottom, INFO.left, INFO.right);
   if (INFO.corner) root.setProperty('--corner', clamp(INFO.corner, 0, 80) + 'px');
   let STG = njson('storage') || { granted: false };
 
@@ -855,7 +857,7 @@
   // where they were once it's closed (they wandered behind it, and Cancel left them at the start of the page); in
   // Settings, drawn again meanwhile (a new phone name), to the same place in it
   let askFrom = null, askPlace = null;
-  const askBehind = () => [$('pair'), $('main'), $('settings')];
+  const askBehind = () => [$('pair'), $('main'), $('settings')].concat(Array.from(document.querySelectorAll('.fpage:not([hidden]), .fpv:not([hidden])')));
   function askText(o) {
     askGen++; askBusy = false;
     if ($('ask').hidden) { askFrom = document.activeElement; askPlace = setPlace(); }
@@ -1236,11 +1238,13 @@
   }
 
   function updateConn() {
+    wifiCache.at = 0;
     $('cdot').classList.toggle('on', st.connected);
     renderTarget();
     usbRender();
     nc('keepAwake', st.screen === 'main' && st.connected);
     if (SEL.on) renderSelection();
+    else updateLinkSub();
     // Settings open: its PC row ("Connected over Wi-Fi", Disconnect or Connect) and the speed test follow
     const sp = $('settings');
     if (!sp.hidden && !sp.classList.contains('closing')) renderSettings();
@@ -1610,8 +1614,10 @@
     }
   }
 
-  setTimeout(() => checkGitHub(false), 2500);
-  setInterval(() => { if (!document.hidden && Date.now() - UPD.ghAt > 3 * 3600e3) checkGitHub(false); }, 10 * 60e3);
+  if (!PLAY) {
+    setTimeout(() => checkGitHub(false), 2500);
+    setInterval(() => { if (!document.hidden && Date.now() - UPD.ghAt > 3 * 3600e3) checkGitHub(false); }, 10 * 60e3);
+  }
 
   // a newer version is out: fetch it in the background, so installing takes one tap
   function autoFetch() {
@@ -1900,7 +1906,7 @@
   // nothing answered: what to do, and a way to find devices that aren't on this Wi-Fi (Bluetooth), when there is one
   // (a computer on another Wi-Fi isn't found over Bluetooth: a cable, or the computer's own Wi-Fi, made from its Connect)
   // (the computer's own Wi-Fi is made on Windows and Linux only: a Mac never shows that button)
-  const FAR_PC = 'A computer on another Wi-Fi: plug this phone into it, or, on Windows or Linux, hold Connect on it and choose “Phone on another Wi-Fi?”.';
+  const FAR_PC = 'A computer on another Wi-Fi: plug this phone into it, or, on Windows or Linux, hold Connect on it and choose “Use this PC’s Wi-Fi”.';
   const PC_FAR = ' <span class="hintpc">' + esc(FAR_PC) + '</span>';
   // the button that finds devices over Bluetooth when it can't yet (not allowed, or off); null when it can or never will
   function farFind(ble) {
@@ -2204,6 +2210,7 @@
     }
     b.setAttribute('aria-label', ph ? 'Sending to ' + t.name : st.connected ? 'Connected to ' + (st.pc ? st.pc.name : 'your PC') : 'Connection');
     $('cdot').classList.toggle('on', ph ? !!t.nearby : st.connected);
+    updateLinkSub();
   }
   // sends to a phone flicked lately (its id -> when): its card landing there ('peer-landed') is a thud in the hand
   const flungPeer = new Map();
@@ -2281,6 +2288,56 @@
     if (h > 0) { hdrH = h - top; root.setProperty('--hdr', Math.max(60, hdrH) + 'px'); }
   }
 
+  const wifiCache = { at: 0, info: {} };
+  function getWifiInfo() {
+    const t = now();
+    if (t - wifiCache.at > 8000) {
+      wifiCache.at = t;
+      wifiCache.info = (NV && typeof NV.wifiInfo === 'function' ? njson('wifiInfo') : null) || {};
+    }
+    return wifiCache.info;
+  }
+  let liveRate = 0, liveBig = false, lastLinkSub = '';
+  function linkSubHtml() {
+    const t = flickTarget();
+    if (t && t.kind === 'phone') {
+      const via = t.via === 'usb' ? 'USB cable' : t.via === 'bluetooth' ? 'Bluetooth' : 'Wi-Fi';
+      const dot = t.nearby ? '<i class="ldot"></i>' : '<i class="ldot off"></i>';
+      return dot + esc((t.nearby ? via : 'Not nearby') + ' · ' + (cleanName(t.name) || 'Phone'));
+    }
+    if (!st.connected || !st.pc) return '';
+    const viaKey = st.pc.via || 'wifi';
+    const w = viaKey === 'wifi' ? getWifiInfo() : {};
+    const band = viaKey === 'wifi' && w && w.band ? String(w.band) : '';
+    const linkLabel = viaKey === 'wifi' && band ? band + ' Wi-Fi' : (LINK_NAMES[viaKey] || 'Wi-Fi');
+    const slow24 = viaKey === 'wifi' && band === '2.4 GHz' && liveBig && (liveRate === 0 || liveRate < 8e6);
+    const dot = '<i class="ldot' + (slow24 ? ' warn' : '') + '"></i>';
+    let out = dot + esc(linkLabel);
+    if (liveRate > 0 && settings.showSpeed) {
+      out += ' · <span class="lrate">' + esc(fmtRate(liveRate)) + '</span>';
+      if (slow24) out += ' · <span class="lhint">5 GHz is faster</span>';
+    } else {
+      out += ' · ' + esc(cleanName(st.pc.name) || 'PC');
+      if (slow24) out += ' · <span class="lhint">5 GHz is faster</span>';
+    }
+    return out;
+  }
+  function updateLinkSub() {
+    if (SEL.on) return;
+    const inDir = V.cat === 'dir';
+    if ((V.loading && !V.items.length) || (inDir && V.path && STG.root && V.path.indexOf(STG.root) === 0 && V.path !== STG.root)) return;
+    const html = linkSubHtml();
+    if (html === lastLinkSub && $('hsub').classList.contains('link') === !!html) return;
+    lastLinkSub = html;
+    $('hsub').innerHTML = html;
+    $('hsub').classList.toggle('link', !!html);
+  }
+  $('hsub').addEventListener('click', () => {
+    if (!$('hsub').classList.contains('link') || SEL.on) return;
+    haptic('soft');
+    targetSheet();
+  });
+
   function renderHeader() {
     $('htitle').textContent = V.title;
     const inDir = V.cat === 'dir';
@@ -2290,14 +2347,19 @@
       b.classList.toggle('on', active);
       if (b.getAttribute('aria-selected') !== String(active)) b.setAttribute('aria-selected', String(active));
     }
-    let sub = '';
+    let sub = '', isLink = false;
     if (V.loading && !V.items.length) sub = '<span class="spin"></span>Loading…';
     else if (inDir && V.path && STG.root && V.path.indexOf(STG.root) === 0 && V.path !== STG.root) {
       // breadcrumb, e.g. "Phone storage › DCIM › Camera": each name on its own, so Hebrew or Arabic folder names next
       // to each other keep their order (they read as one right-to-left run: the deepest folder first)
       sub = ['Phone storage'].concat(V.path.slice(STG.root.length).split('/').filter(Boolean)).map((s) => '<bdi>' + esc(s) + '</bdi>').join('  ›  ');
+    } else {
+      sub = linkSubHtml();
+      isLink = !!sub;
     }
+    lastLinkSub = isLink ? sub : '';
     $('hsub').innerHTML = sub;
+    $('hsub').classList.toggle('link', isLink);
     if (SEL.on) renderSelection();
     renderHacts();                           // the order this view keeps (sort)
     runHooks('view');                        // the folder picker follows the view
@@ -2515,6 +2577,9 @@
     const pct = total > 0 ? Math.min(99, Math.floor((sent / total) * 100)) : -1;
     // (nothing counted where nothing could be listed: the files say why; nor while the first of them are on their way, or
     // before numbers can be written: "0 items" showed first, then the count, as the phone listed its files)
+    liveRate = sending ? rate : 0;
+    liveBig = sending && total >= 15e6;
+    updateLinkSub();
     $('count').textContent = sending ? 'Sending' + (pct >= 0 ? ' ' + pct + '%' : '…') + (rate > 0 && settings.showSpeed ? ' · ' + fmtRate(rate) : '')
       : (V.failed || V.loading) && !n || !numF ? '' : fmtNum(n) + (n === 1 ? ' item' : ' items');
     updateEmpty();
@@ -2882,11 +2947,12 @@
     $('htitle').textContent = n === 0 ? 'Choose files' : n === 1 ? '1 selected' : fmtNum(n) + ' selected';
     // a feature sending them elsewhere (to another phone: chosen for it, or with no PC connected) says so on the button
     const other = runHooks('selOther', n);
+    $('hsub').classList.remove('link');
     $('hsub').textContent = other ? 'Tap Send' : st.connected ? 'Drag to your PC, or tap Send' : 'Connect to your PC to send';
     const all = V.items.filter((it) => selectable(it) && shown(it));
     $('selAll').textContent = SEL.busy ? 'Selecting…' : !moreToList() && all.length && all.every((it) => SEL.ids.has(it.id)) ? 'Select none' : 'Select all';
     const send = $('selSend');
-    send.classList.toggle('off', (!st.connected && !other) || !!SEL.busy);
+    send.classList.toggle('off', (!st.connected && !other) || n === 0 || !!SEL.busy);
     $('selSendText').textContent = other || (!st.connected ? 'Connect to send' : 'Send ' + (n === 1 ? '1 item' : fmtNum(n) + ' items') + ' to ' + (st.pc ? st.pc.name : 'your PC'));
   }
   $('selClose').onclick = () => { haptic('soft'); setSelecting(false); };
@@ -3239,7 +3305,7 @@
     ]);
     group('This phone', [
       { label: 'Phone name', sub: 'How your PC shows this phone', value: phoneName(), run: renamePhone },
-      { label: 'Files from your PC', sub: 'Where files you receive are saved', value: 'Download/Flick' },
+      { label: 'Files from your PC', sub: STG.granted ? 'Where files you receive are saved' : 'Saved in Flick until file access is allowed', value: STG.granted ? 'Download/Flick' : 'Flick list' },
     ]);
     const ours = Array.from(body.children);
     runHooks('settings', body);             // Transfers (what moves now) at the top, the features' sections after
@@ -3252,8 +3318,7 @@
     }
     const upd = PLAY ? null : body.lastChild;     // (the Play version has no Updates section: the others go last)
     for (const g of simpleHooks) body.insertBefore(g, upd);
-    runHooks('settings-end', body);         // the last section (Help: the features' rows, core.js X.helpCard)
-    // ---- Advanced settings: a page of its own (setPage 'adv'), opened from its row at the end of Settings
+    // ---- Advanced settings: a page of its own (setPage 'adv'), right above Help (matching the PC app)
     const ab = document.createElement('button');
     ab.className = 'sadv'; ab.id = 'setAdvBtn';
     ab.innerHTML = '<span class="sl"><b>Advanced settings</b><small>Animations, Air grab, clipboard sync, auto-send, connections and more</small></span><svg aria-hidden="true" class="schev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -3266,6 +3331,7 @@
       haptic('soft');
     };
     body.appendChild(ab);
+    runHooks('settings-end', body);         // the last section (Help: the features' rows, core.js X.helpCard)
     body.appendChild(adv);
     const advGroup = (title, rows) => { group(title, rows); adv.appendChild(body.lastChild); };
     advGroup('Animations', [
@@ -3317,7 +3383,7 @@
       else if (r.via === 'wifi' && +r.up < 30e6) s += '. Faster: a 5 or 6 GHz network close to the router, with the PC on a cable.';
       st.speedSub = s;
     }
-    if (!$('settings').hidden) renderSettings();
+    settingsAgain();
   }
 
   // ------------------------------------------------------------------ Bluetooth (when there's no network between phone and PC)
@@ -3349,7 +3415,7 @@
     st.btState = e.state || 'off';
     st.btPc = e.state === 'on' && e.pc && e.pc.id ? Object.assign({}, e.pc, { name: cleanName(e.pc.name) || 'PC', via: 'bluetooth' }) : null;
     onPcs();
-    if (!$('settings').hidden) renderSettings();
+    settingsAgain();
   }
 
   function renamePhone() {
@@ -4117,7 +4183,10 @@
   function onSaved(m) {
     const p = st.pending.get(m.tid);
     if (!p) return;
-    runHooks('sent', itemsOf(p));            // the history notes what reached the PC
+    const j = st.jobs.get(m.tid);
+    const via = (j && j.via) || (st.pc && st.pc.via) || '';
+    const bps = (j && +j.rate > 1024) ? Math.round(+j.rate) : (p.rate > 1024 ? Math.round(p.rate) : 0);
+    runHooks('sent', itemsOf(p), { via, bps }); // the history notes what reached the PC
     st.pending.delete(m.tid);
     if (p.say) { const n = itemsOf(p).length; sayQuietly('Sent ' + (n > 1 ? n + ' items' : midName(p.item.name)) + ' to ' + ((st.pc && st.pc.name) || cleanName(pref.get('lastPcName', '')) || 'your PC')); }
     // real phone files always stay; Flick-list items follow the "keep" setting
@@ -4578,7 +4647,7 @@
     if (gone || shown.length) layout(gone);
     for (const real of shown) {
       const nel = cards.get(real.id);
-      if (nel) nel.animate([{ filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], { duration: 420, easing: 'ease-out' });
+      if (nel && !calm.matches && typeof nel.animate === 'function') nel.animate([{ filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], { duration: 420, easing: 'ease-out' });
     }
     if (saved) okToast('Saved to Downloads › Flick', 1600);
     // one buzz, not one per file
@@ -4610,7 +4679,7 @@
           usbRender();
         }
         break;
-      case 'bt-perm': btTick(); if (!$('settings').hidden) renderSettings(); break;
+      case 'bt-perm': btTick(); settingsAgain(); break;
       case 'ble-perm': {
         // allowed (or not) to find devices over Bluetooth, Bluetooth or Location turned on or off: on the Connect screen,
         // what now. (Only when that changed: Location comes and goes on every Android, and only 10 and 11 need it)
@@ -4675,7 +4744,7 @@
       case 'job': onJob(e.job); break;
       case 'down': onDown(e); break;
       case 'down-done': onDownDone(e); break;
-      case 'insets': applyInsets(e.top, e.bottom); break;
+      case 'insets': applyInsets(e.top, e.bottom, e.left, e.right); break;
       case 'font': onZoom(); break;                // (Android's font size changed: the probe says it too)
       case 'saved': onSavedCopy(e); break;
       case 'toast': if (e.msg) toast(String(e.msg), 2600); break;
@@ -4684,6 +4753,7 @@
       case 'gh': onGitHub(e); break;
       case 'storage': refreshStorage(false); break;
       case 'resume':
+        wifiCache.at = 0;
         whenF = {};                                  // (a language changed meanwhile: see fmtWhen)
         nc('discover', true);
         peerScanFor('connect', st.screen === 'pair');
@@ -4998,9 +5068,14 @@
   }
   const hActs = document.createElement('div');
   hActs.className = 'hacts';
+  const pinBtn = iconBtn(ICONS.pin, 'Pin this folder', () => {
+    if (V.cat !== 'dir' || !pinnable(V.path)) return;
+    if (isPinned(V.path)) unpin(V.path); else pin(V.path, V.title);
+  });
+  pinBtn.hidden = true;
   const sortBtn = iconBtn(HIC.sort, 'Sort', () => { haptic('soft'); sortSheet(); });
   const layoutBtn = iconBtn(HIC.list, 'List view', () => setLayout(!VIEW.list));
-  hActs.append(iconBtn(HIC.search, 'Search', openSearch), sortBtn, layoutBtn);
+  hActs.append(pinBtn, iconBtn(HIC.search, 'Search', openSearch), sortBtn, layoutBtn);
   $('hdr').querySelector('.hrow').insertBefore(hActs, $('selAll'));
   const sBar = document.createElement('div');
   sBar.className = 'hsearch';
@@ -5022,6 +5097,14 @@
     layoutBtn.appendChild(svgEl(VIEW.list ? HIC.grid : HIC.list));
     layoutBtn.setAttribute('aria-label', VIEW.list ? 'Grid view' : 'List view');
     sortBtn.classList.toggle('dot', !!sorts[viewKey()]);   // not the usual order (newest first)
+    const canPin = V.cat === 'dir' && typeof pinnable === 'function' && pinnable(V.path);
+    pinBtn.hidden = !canPin;
+    if (canPin) {
+      const on = isPinned(V.path);
+      pinBtn.classList.toggle('pin-on', on);
+      pinBtn.setAttribute('aria-pressed', String(on));
+      pinBtn.setAttribute('aria-label', on ? 'Unpin this folder' : 'Pin this folder');
+    }
   }
   renderHacts();
 
@@ -5033,7 +5116,7 @@
   const pinCat = (path) => 'pin:' + path;
   const isPinned = (path) => pins.some((p) => p.path === path);
   const pinnable = (path) => !!path && path !== STG.root && path !== STG.downloads;
-  function savePins() { pref.set('pins', JSON.stringify(pins.map((p) => ({ path: p.path, name: p.name })))); renderPins(); }
+  function savePins() { pref.set('pins', JSON.stringify(pins.map((p) => ({ path: p.path, name: p.name })))); renderPins(); renderHacts(); }
   function renderPins() {
     for (const b of Array.from(chips.querySelectorAll('.chip.pin'))) b.remove();
     const docs = chips.querySelector('.chip[data-v="docs"]');
@@ -5185,10 +5268,10 @@
   //   selSend  ...and its tap (the selected items; return true when handled)
   //   selKeep  nothing is selected any more: return true to go on selecting (see selNone)
   //   countTap the toolbar's count was tapped while sends are listed (return true when handled)
-  function runHooks(name, a) {
+  function runHooks(name, a, b) {
     let r;
     for (const f of (runHooks.list && runHooks.list[name]) || []) {
-      try { const x = f(a); if (r === undefined && x) r = x; } catch (err) { console.log('feature (' + name + ') failed: ' + err); }
+      try { const x = f(a, b); if (r === undefined && x) r = x; } catch (err) { console.log('feature (' + name + ') failed: ' + err); }
     }
     return r;
   }

@@ -142,6 +142,12 @@
     shieldT = setTimeout(() => shield.remove(), 350);
   }
 
+  const openPages = [];
+  X.back(50, () => {
+    const top = openPages[openPages.length - 1];
+    return top ? top.close() : false;
+  });
+
   /** A full page like Settings: { el, body, act, back, open(), close(), isOpen() }. o: { id, title, action: { text, label, run } } */
   X.page = function (o) {
     const el = h('section', 'fpage');
@@ -164,7 +170,7 @@
     const body = h('div', 'fbody');
     el.append(hdr, body);
     document.body.appendChild(el);
-    let hideT = 0, before = null;
+    let hideT = 0, before = null, blocked = [];
     const page = {
       el, body, act, back,
       isOpen: () => !el.hidden && !el.classList.contains('closing'),
@@ -180,25 +186,35 @@
         clearTimeout(hideT);
         const fresh = !page.isOpen();
         if (fresh) { before = document.activeElement; body.scrollTop = 0; A.haptic('soft'); }
+        const idx = openPages.indexOf(page);
+        if (idx >= 0) openPages.splice(idx, 1);
+        const under = openPages.map((p) => p.el);
+        openPages.push(page);
+        // Bring newly opened stacked page above any page underneath.
+        document.body.appendChild(el);
         el.hidden = false; el.classList.remove('closing');
-        X.block(o.id, screens(), true);
+        if (blocked.length) X.block(o.id, blocked, false);
+        blocked = screens().concat(under);
+        X.block(o.id, blocked, true);
         if (fresh) setTimeout(() => { if (page.isOpen()) back.focus({ preventScroll: true }); }, 40);
       },
       close() {
         if (!page.isOpen()) return false;
+        const idx = openPages.indexOf(page);
+        if (idx >= 0) openPages.splice(idx, 1);
         el.classList.add('closing');
         shieldBehind();
-        X.block(o.id, screens(), false);
+        X.block(o.id, blocked.length ? blocked : screens(), false);
+        blocked = [];
         clearTimeout(hideT);
         hideT = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, 200);
-        if (before && before.isConnected && typeof before.focus === 'function') { try { before.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+        if (before && before.isConnected && !before.closest('[data-fblock]') && typeof before.focus === 'function') { try { before.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
         before = null;
         if (A.uncovered) A.uncovered();                // (what waited behind the page shows now: app.js homeWait)
         return true;
       },
     };
     back.onclick = () => { A.haptic('soft'); page.close(); };
-    X.back(50, () => page.close());
     pages.push(page);
     return page;
   };

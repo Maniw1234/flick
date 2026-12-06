@@ -73,7 +73,7 @@
       simple.push({ hint: 'Allow notifications', sub: 'Android shows a small note while Flick stays connected', action: 'Allow', run: () => set('bg', '1') });
     }
     if (A.st.connected && !X.newPc()) simple.unshift({ note: 'Update Flick on your PC to use these' });
-    const n = section('Notifications', simple);
+    const n = section('Background & notifications', simple);
     n.dataset.simple = '1';
     body.appendChild(n);
     body.appendChild(section('Features', rows));

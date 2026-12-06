@@ -7,12 +7,12 @@
 .fpage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 66; background: #000; display: flex; flex-direction: column; animation: slidein .26s cubic-bezier(.2,.9,.25,1); }
 .fpage.closing { animation: slideout .2s ease forwards; }
 .fshield { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 65; }   /* (a moment after a page closes: under it, above Settings and the rest; core.js) */
-.fhdr { display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) 16px 4px; flex: none; }
+.fhdr { display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) calc(var(--right) + 16px) 4px calc(var(--left) + 16px); flex: none; }
 .ftitle { flex: 1; min-width: 0; margin: 0; font-size: calc(30px * var(--hz, 1)); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fact { flex: none; height: 34px; padding: 0 14px; border-radius: 17px; background: rgba(255,255,255,0.1); color: #fff; font-size: 14px; font-weight: 650; }
 .fact:active { background: rgba(255,255,255,0.18); }
 .fact:disabled { opacity: .35; }
-.fbody { flex: 1; overflow-y: auto; padding: 0 16px calc(var(--bottom) + 28px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.fbody { flex: 1; overflow-y: auto; padding: 0 calc(var(--right) + 16px) calc(var(--bottom) + 28px) calc(var(--left) + 16px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .fpage :focus-visible, .fring :focus-visible, #sheet .fkey:focus-visible, #fPickBar :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .frow .fmain:focus-visible, .frow .fmore:focus-visible { outline-offset: -3px; border-radius: 14px; }   /* inside the card */
 @media (max-width: 380px) { .ftitle { font-size: calc(25px * var(--hz, 1)); } }
@@ -29,6 +29,10 @@
 .bigtext .fphrow > .frow > .fmain + * { margin-left: 66px; }
 
 /* list rows (History, Synced folders) inside app.css's .scard */
+.fhsum { display: flex; align-items: center; margin: 12px 0 4px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,0.06); border: 0.5px solid rgba(255,255,255,0.08); color: #c7c7cc; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fhchk { flex: none; width: 18px; height: 18px; margin-right: 9px; color: #34c759; display: grid; place-items: center; }
+.fhchk svg { width: 18px; height: 18px; }
+.fhst { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frow { display: flex; align-items: center; position: relative; }
 .frow + .frow::before { content: ''; position: absolute; left: 64px; right: 0; top: 0; height: 0.5px; background: rgba(255,255,255,0.1); }
 .fmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 4px 10px 14px; text-align: left; color: #fff; }
@@ -240,6 +244,19 @@ textarea.fbin { min-height: 148px; }
 .fbnote { min-height: 20px; margin-top: 12px; text-align: center; font-size: 14px; line-height: 1.4; color: #8e8e93; }
 .fbnote.bad { color: #ff6961; }
 .fbdone { padding: 0 30px; }
+/* opt-in feedback card after 3+ transfers */
+.fbask { position: absolute; left: calc(var(--left) + 14px); right: calc(var(--right) + 14px); bottom: calc(var(--bottom) + 74px); z-index: 6;
+  padding: 14px 16px; border-radius: 20px; background: rgba(28,28,30,0.95); border: 0.5px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 12px 34px rgba(0,0,0,0.55); animation: slidein .22s ease; }
+.fbat b { display: block; font-size: 15px; font-weight: 680; color: #fff; line-height: 1.25; }
+.fbat small { display: block; margin-top: 2px; font-size: 13px; color: #a1a1a6; line-height: 1.35; }
+.fbaa { display: flex; justify-content: flex-end; align-items: center; margin-top: 12px; }
+.fbano, .fbago { min-height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13.5px; font-weight: 650; }
+.fbano { background: rgba(255,255,255,0.08); color: #e5e5ea; }
+.fbago { margin-left: 8px; background: #fff; color: #000; }
+.fbano:active { background: rgba(255,255,255,0.16); }
+.fbago:active { opacity: .85; }
+body.selecting .fbask { display: none; }
 
 /* ---------------- preview: a file full screen (above the file browser, below pages and sheets) ---------------- */
 .fpv { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 64; overflow: hidden; overflow: clip; touch-action: none; color: #fff; }   /* (clip: it can't be scrolled
@@ -590,7 +607,7 @@ textarea.fbin { min-height: 148px; }
 }
 @media (prefers-reduced-motion: reduce) { .ftour .trhole { transition: none; } }
 /* Settings › Advanced settings (app.js renderSettings): the button that opens it, and its sections */
-.sadv { display: flex; align-items: center; width: 100%; margin-top: 26px; min-height: 60px; padding: 12px 16px; border-radius: 16px; background: #1c1c1e; color: #fff; text-align: left; }
+.sadv { display: flex; align-items: center; width: 100%; margin-top: 22px; min-height: 60px; padding: 13px 16px; border-radius: 16px; background: #1c1c1e; border: 0.5px solid rgba(255,255,255,0.08); color: #fff; text-align: left; }
 .sadv .sl { flex: 1; min-width: 0; }
 .sadv .sl b { display: block; font-size: 16px; font-weight: 650; line-height: 1.25; }
 .sadv .sl small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.32; color: #8e8e93; }
@@ -605,7 +622,12 @@ textarea.fbin { min-height: 148px; }
 .gp .gpintro { font-size: 17px; color: #fff; }
 .gpsteps { margin: 6px 0 22px; padding-left: 22px; }
 .gpsteps li { margin-bottom: 14px; padding-left: 4px; }
-.gpaddr { margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: #1c1c1e; color: #fff; font-size: 15.5px; font-weight: 600; -webkit-user-select: text; user-select: text; }
+.gpaddr { margin-top: 8px; padding: 10px 10px 10px 14px; border-radius: 14px; background: #1c1c1e; border: 0.5px solid rgba(255,255,255,0.08); color: #fff; font-size: 15px; font-weight: 600; display: flex; align-items: center; }
+.gpurl { flex: 1; min-width: 0; -webkit-user-select: text; user-select: text; word-break: break-word; }
+.gpcopy { flex: none; margin-left: 10px; min-height: 34px; padding: 0 14px; border-radius: 17px; background: rgba(255,255,255,0.12); color: #fff; font-size: 13.5px; font-weight: 650; }
+.gpcopy:active { background: rgba(255,255,255,0.22); }
+.bigtext .gpaddr { flex-wrap: wrap; }
+.bigtext .gpcopy { margin-left: auto; margin-top: 8px; }
 .gpsend { display: flex; width: 100%; justify-content: center; margin: 6px 0 10px; }
 .gp .gpnote { font-size: 13.5px; color: #8e8e93; text-align: center; }
 .gpno { display: block; margin: 4px auto 0; }

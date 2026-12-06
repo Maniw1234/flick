@@ -443,7 +443,12 @@ class Features {
     if (e.path && size == null) {
       try { const st = fs.statSync(e.path); folder = st.isDirectory(); size = folder ? 0 : st.size; } catch (x) { size = 0; }
     }
-    return this.history.add(Object.assign({}, e, { device, deviceName: e.deviceName || (device ? this._name(device) : ''), size: size || 0, folder }));
+    let via = e.via || '';
+    if (!via && device && this.server && typeof this.server.phones === 'function') {
+      const ph = this.server.phones().find((p) => p.device === device);
+      if (ph && ph.via) via = ph.via;
+    }
+    return this.history.add(Object.assign({}, e, { device, deviceName: e.deviceName || (device ? this._name(device) : ''), size: size || 0, folder, via: via || undefined }));
   }
 
   // ---------- clipboard history (cliphist.js) ----------

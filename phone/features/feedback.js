@@ -8,6 +8,56 @@
   const page = X.page({ id: 'fFeedback', title: 'Send feedback' });
   // busy: a message sent, the app's answer still to come; sent: its words (they're back on a page opened meanwhile)
   let info = {}, type = 'bug', busy = false, busyT = 0, f = null, sent = null;
+  let askCard = null, askTimer = 0;
+
+  // Gentle one-time opt-in feedback card after 3+ completed transfers (100% local count; never asks again once dismissed or sent)
+  function bumpTransfers() {
+    if (!A.has('feedbackSend') || A.pref.get('fbPrompted', '') === '1' || A.pref.get('fbSent', '') === '1') return;
+    const n = (parseInt(A.pref.get('fbTransfers', '0'), 10) || 0) + 1;
+    A.pref.set('fbTransfers', String(n));
+    if (n >= 3) schedulePrompt();
+  }
+  function schedulePrompt() {
+    if (askCard || askTimer || A.pref.get('fbPrompted', '') === '1' || A.pref.get('fbSent', '') === '1') return;
+    askTimer = setTimeout(() => { askTimer = 0; showPrompt(); }, 2500);
+  }
+  function canPrompt() {
+    if (A.st.screen !== 'main' || document.hidden) return false;
+    if (document.body.classList.contains('selecting')) return false;
+    if (!document.getElementById('settings').hidden || !document.getElementById('sheet').hidden || !document.getElementById('ask').hidden) return false;
+    if (!document.getElementById('upd').hidden) return false;
+    if (document.querySelector('.fpage:not([hidden]), .fpv:not([hidden]), .ftour, .ftips')) return false;
+    const fi = A.njson('feedbackInfo') || {};
+    return fi.ready === true;
+  }
+  function hidePrompt(remember) {
+    if (remember) A.pref.set('fbPrompted', '1');
+    if (askCard) { askCard.remove(); askCard = null; }
+  }
+  function showPrompt() {
+    if (askCard || !canPrompt()) return;
+    const card = h('div', 'fbask');
+    card.setAttribute('role', 'region');
+    card.setAttribute('aria-label', 'Send feedback');
+    const tx = h('div', 'fbat');
+    tx.append(h('b', '', 'How is Flick working for you?'), h('small', '', 'Share a bug report or idea to help improve Flick.'));
+    const acts = h('div', 'fbaa');
+    const no = h('button', 'fbano', 'Not now');
+    no.type = 'button';
+    no.onclick = () => { A.haptic('soft'); hidePrompt(true); };
+    const go = h('button', 'fbago', 'Send feedback');
+    go.type = 'button';
+    go.onclick = () => { A.haptic('soft'); hidePrompt(true); open(); };
+    acts.append(no, go);
+    card.append(tx, acts);
+    const main = document.getElementById('main');
+    if (main) { main.appendChild(card); askCard = card; }
+  }
+  A.on('sent', () => bumpTransfers());
+  A.on('native', (e) => {
+    if (e.t === 'saved' || e.t === 'down-done') bumpTransfers();
+  });
+  A.on('back', () => { if (askCard) { hidePrompt(true); return true; } return false; });
 
   // Settings › Help (shared with the other features' rows, core.js X.helpCard): Send feedback goes after the tour's and
   // the tips' rows, before Get Flick for your PC, Privacy and the notices
@@ -157,6 +207,8 @@
     sent = null;
     clearTimeout(busyT);
     if (e.ok || e.queued) {
+      A.pref.set('fbSent', '1');
+      A.pref.set('fbPrompted', '1');
       if (!page.isOpen()) A.toast(e.ok ? 'Your feedback was sent' : 'Feedback saved, it goes once you’re online', 2400);
       if (e.ok) done('Thanks', 'Your feedback was sent.');
       else done('Saved for later', 'You’re offline right now. Flick sends your feedback once it can, and lets you know.');

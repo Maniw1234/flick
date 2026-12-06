@@ -103,8 +103,8 @@ final class UsbPeer {
 
     private static void onBroadcast(Intent i) {
         String a = i.getAction();
-        final UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-        final UsbAccessory acc = i.getParcelableExtra(UsbManager.EXTRA_ACCESSORY);
+        final UsbDevice d = extra(i, UsbManager.EXTRA_DEVICE, UsbDevice.class);
+        final UsbAccessory acc = extra(i, UsbManager.EXTRA_ACCESSORY, UsbAccessory.class);
         if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(a) || UsbManager.ACTION_USB_ACCESSORY_DETACHED.equals(a)) {
             // (another USB device coming out, a flash drive on the same hub: the link stays)
             if (d != null) { synchronized (asked) { asked.remove(d.getDeviceName()); } }
@@ -272,7 +272,20 @@ final class UsbPeer {
             linkedDevice = null;
             try { follow(Peers.get(app).tunnel(in, out, pfd, "usb", false)); }
             catch (IOException e) { pfd.close(); throw e; }
+            catch (RuntimeException e) { pfd.close(); throw e; }
         } finally { done(); }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static <T> T extra(Intent i, String key, Class<T> cls) {
+        if (Build.VERSION.SDK_INT >= 33) return Api33.extra(i, key, cls);
+        Object v = i.getParcelableExtra(key);
+        return cls.isInstance(v) ? cls.cast(v) : null;
+    }
+
+    @android.annotation.TargetApi(33)
+    private static final class Api33 {
+        static <T> T extra(Intent i, String key, Class<T> cls) { return i.getParcelableExtra(key, cls); }
     }
 
     /**

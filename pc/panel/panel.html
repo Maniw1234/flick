@@ -458,9 +458,13 @@
   <div class="wview" id="fHistView" tabindex="-1" role="region" aria-labelledby="fHistTitle" hidden>
     <div class="whead">
       <h1 class="wtitle tabtitle" id="fHistTitle">History</h1>
-      <button class="link danger fclear" id="fHistClear" type="button" hidden>Clear</button>
+      <div class="fhhead-acts">
+        <button class="link ffolder" id="fHistFolder" type="button">Open folder</button>
+        <button class="link danger fclear" id="fHistClear" type="button" hidden>Clear</button>
+      </div>
     </div>
     <div class="wbody" id="fHistBody">
+      <div class="fhsum" id="fHistSum" hidden></div>
       <div class="fhempty" id="fHistEmpty" tabindex="-1" hidden>
         <svg class="pair-ico" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 14v10l6 4"/></svg>
         <div class="ptitle">Nothing yet</div>

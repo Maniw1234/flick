@@ -657,8 +657,8 @@
       case 'added':                                // what was picked for a phone (pick)
         if (picking && e.tag === picking.tag) { const p = picking; picking = null; send(p.id, p.name, e.items || []); }
         break;
-      case 'pause': if (page.isOpen()) A.nc('peerScan', false); break;
-      case 'resume': if (page.isOpen()) A.nc('peerScan', true); break;
+      case 'pause': if (page.isOpen()) scan(false); break;
+      case 'resume': if (page.isOpen()) scan(true); break;
     }
   });
   if (S.ask) setTimeout(() => { if (S.ask) askOpen(S.ask); }, 600);   // asked before this page was there

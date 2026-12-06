@@ -59,6 +59,8 @@ final class Bridge {
             o.put("name", a.deviceName());
             o.put("top", a.insetTop);
             o.put("bottom", a.insetBottom);
+            o.put("left", a.insetLeft);
+            o.put("right", a.insetRight);
             o.put("corner", a.cornerRadius);
             o.put("version", Updater.installedName(a));
             o.put("code", Updater.installedCode(a));
@@ -474,6 +476,15 @@ final class Bridge {
         });
     }
 
+    /** Current Wi-Fi link info ({band, mbps, mhz, tx}) as JSON, or "{}" when unavailable. */
+    @JavascriptInterface
+    public String wifiInfo() {
+        JSONObject r = new JSONObject();
+        try { SpeedTest.wifi(a.getApplicationContext(), r); } catch (Throwable e) { /* ignore */ }
+        JSONObject w = r.optJSONObject("wifi");
+        return w != null ? w.toString() : "{}";
+    }
+
     // ---------------- other phones (Peers): finding them, pairing with the code, sending, taking theirs ----------------
     /** {devices: [{id, name, paired, nearby, busy, code, codeOk, allowed, progress, error}], on, receiving, me, ask}. */
     @JavascriptInterface public String peerState() { return Peers.get(a).state().toString(); }
@@ -497,7 +508,11 @@ final class Bridge {
     @JavascriptInterface
     public boolean btEnable() {
         try {
-            a.startActivity(new android.content.Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE));
+            final Intent i = new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE);
+            if (a.getPackageManager() != null && i.resolveActivity(a.getPackageManager()) == null) return false;
+            a.runOnUiThread(new Runnable() {
+                @Override public void run() { try { a.startActivity(i); } catch (Throwable e) { Bg.warn("btEnable", e); } }
+            });
             return true;
         } catch (Throwable e) { return false; }
     }
@@ -506,14 +521,42 @@ final class Bridge {
     /** The USB cable: {cable: plugged into a computer, tether: USB tethering on}; 'usb' events follow it. */
     @JavascriptInterface public String usbState() { return UsbWatch.state().toString(); }
     /** Android's screen with the USB tethering switch (an app can't turn it on itself). */
-    @JavascriptInterface public boolean openTethering() { return UsbWatch.openTethering(a); }
+    @JavascriptInterface
+    public boolean openTethering() {
+        final Intent i = UsbWatch.tetheringIntent(a);
+        if (i == null) return false;
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() { try { a.startActivity(i); } catch (Throwable e) { Bg.warn("openTethering", e); } }
+        });
+        return true;
+    }
     /** Android's Location settings (Android 10 and 11 find phones over Bluetooth only with Location on): false if none opened. */
     @JavascriptInterface
     public boolean openLocationSettings() {
         try {
-            a.startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            final Intent i = new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (a.getPackageManager() != null && i.resolveActivity(a.getPackageManager()) == null) return false;
+            a.runOnUiThread(new Runnable() {
+                @Override public void run() { try { a.startActivity(i); } catch (Throwable e) { Bg.warn("openLocationSettings", e); } }
+            });
             return true;
         } catch (Throwable e) { return false; }      // (no screen for it on this phone)
+    }
+    /** Copies plain text directly onto this phone's clipboard (e.g. the PC download URL). */
+    @JavascriptInterface
+    public boolean copyText(final String label, final String text) {
+        if (text == null || text.length() == 0) return false;
+        try {
+            final android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            a.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { cm.setPrimaryClip(ClipData.newPlainText(label != null && label.length() > 0 ? label : "Flick", text)); }
+                    catch (Throwable e) { Bg.warn("copyText", e); }
+                }
+            });
+            return true;
+        } catch (Throwable e) { return false; }
     }
     @JavascriptInterface
     public void connectFast(boolean on) {
@@ -533,7 +576,10 @@ final class Bridge {
     /** "Let other phones send to this phone". */
     @JavascriptInterface public void peerReceive(boolean on) { Peers.get(a).setReceive(on); }
     /** A flick to another phone: items as peerSend, fx { look, y, vx } (its card arrives there the same way). */
-    @JavascriptInterface public String peerSendFx(String id, String items, String fx) { return Peers.get(a).send(id, items, fx); }
+    @JavascriptInterface
+    public String peerSendFx(String id, String items, String fx) {
+        try { return Peers.get(a).send(id, items, fx); } catch (Throwable e) { Bg.warn("peers", e); return "none"; }
+    }
     /** The card of files from another phone landed here: that phone gets a thud. */
     @JavascriptInterface public void peerLanded(String fid) { try { Peers.get(a).landed(fid); } catch (Throwable e) { Bg.warn("peers", e); } }
     /** A clipboard ("clip": {kind, text | png}), a link ("link": the address) or find my phone ("ring": "on" | "off") to a

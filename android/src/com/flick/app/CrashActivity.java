@@ -28,12 +28,15 @@ public class CrashActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 30) {
+            try { MainActivity.Api30.edgeToEdge(getWindow()); } catch (Throwable e) { /* looks only */ }
+        }
         final String report = String.valueOf(getIntent().getStringExtra(EXTRA));
-        int dp = (int) getResources().getDisplayMetrics().density;
+        final float dp = getResources().getDisplayMetrics().density;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF120F19);
-        final int padL = 20 * dp, padT = 24 * dp, padR = 20 * dp, padB = 16 * dp;
+        final int padL = Math.round(20 * dp), padT = Math.round(24 * dp), padR = Math.round(20 * dp), padB = Math.round(16 * dp);
         root.setPadding(padL, padT, padR, padB);
         // Android 15 and newer draw Flick edge to edge: the title was under the status bar, and Copy and Open Flick under
         // the navigation buttons, out of reach. The bars' (and a cutout's) room is added to the padding; where Android
@@ -57,10 +60,10 @@ public class CrashActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("This is what went wrong. Tap Copy and send it to whoever looks after Flick, so it can be fixed.");
+        sub.setText("Here is what went wrong. You can copy this report or send it from Settings \u203a Send feedback once you reopen Flick.");
         sub.setTextColor(0xCCFFFFFF);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        sub.setPadding(0, 8 * dp, 0, 12 * dp);
+        sub.setPadding(0, Math.round(8 * dp), 0, Math.round(12 * dp));
         root.addView(sub);
 
         ScrollView sv = new ScrollView(this);
@@ -71,15 +74,16 @@ public class CrashActivity extends Activity {
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);
         body.setBackgroundColor(0xFF1E1A27);
-        body.setPadding(10 * dp, 10 * dp, 10 * dp, 10 * dp);
+        int bPad = Math.round(12 * dp);
+        body.setPadding(bPad, bPad, bPad, bPad);
         sv.addView(body);
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, 12 * dp, 0, 0);
+        row.setPadding(0, Math.round(12 * dp), 0, 0);
         Button copy = new Button(this);
-        copy.setText("Copy");
+        copy.setText("Copy report");
         copy.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -99,9 +103,12 @@ public class CrashActivity extends Activity {
                 finish();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(copy, lp);
-        row.addView(open, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.rightMargin = Math.round(6 * dp);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp2.leftMargin = Math.round(6 * dp);
+        row.addView(copy, lp1);
+        row.addView(open, lp2);
         root.addView(row);
         setContentView(root);
     }

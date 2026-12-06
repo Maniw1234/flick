@@ -71,7 +71,12 @@ final class Ringer {
         hh.post(new Runnable() {
             @Override
             public void run() {
-                try { byDevice = device; byName = name; doStart(sec); }
+                try {
+                    synchronized (Ringer.class) {
+                        if (!on) { byDevice = device; byName = name; }
+                    }
+                    doStart(sec);
+                }
                 catch (Throwable e) { Bg.warn("ring", e); try { doStop("error"); } catch (Throwable x) { /* ignore */ } }
             }
         });

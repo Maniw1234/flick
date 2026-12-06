@@ -3557,7 +3557,7 @@ function connectPairedCheck() {
   peers.cancel(c.id);
 }
 
-// "Phone on another Wi-Fi?" (nothing was found, or not the one meant): this PC makes a Wi-Fi network of its own (hotspot.js), the phone joins
+// "Use this PC's Wi-Fi" (nothing was found, or not the one meant): this PC makes a Wi-Fi network of its own (hotspot.js), the phone joins
 // it from a code its camera reads, and the first device that shows up there with Flick open is asked, as if found at
 // once. The network stays while a phone connected over it is here, and goes 2 minutes after the last one leaves (or
 // after 10 minutes with none). Connect canceled, or the device asked not paired, it goes at once (unless a phone is
