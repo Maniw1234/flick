@@ -1,6 +1,6 @@
 # Flick privacy policy
 
-Effective 9 November 2026. This covers Flick for Android (from Google Play or GitHub) and Flick for Windows, Mac and
+Effective 9 November 2026, updated 14 December 2026. This covers Flick for Android (from Google Play or GitHub) and Flick for Windows, Mac and
 Linux. The phone app shows the same text in Settings › Help › Privacy (`phone/features/privacy.js`): change both
 together.
 
@@ -29,6 +29,46 @@ plain HTTP on your local network, where others on that network could read it.
 
 Your settings, the devices you paired, the list of what was sent (History), the last 20 things copied through Flick
 (Clipboard history) and, after a crash, a crash report. They stay on that device until you clear them or remove Flick.
+Clipboards that a password manager marks as private are never sent or kept.
+
+## Encryption and keys
+
+- Each computer makes its own TLS certificate the first time Flick runs, and keeps it in Flick's settings folder.
+  Everything between your devices travels over TLS (Bluetooth links are encrypted by Bluetooth).
+- When you pair, both screens show the same 6-digit code, and you confirm it on both. The phone then remembers that
+  computer's certificate and connects to no other, and the two devices share a random token. The token is never sent
+  again: each connection proves it with a check over fresh random numbers, so someone on your network can't read it or
+  pretend to be one of your devices.
+- Phones and computers you pair with each other work the same way, both ways.
+- Updates are checked against a list signed with an offline key before anything installs.
+
+## Paired devices
+
+For each paired device Flick keeps its name, its certificate fingerprint and the shared token, only on your own
+devices. Nothing about your devices is sent anywhere else.
+
+## Share with a browser
+
+Sharing with a browser is off until you start it on the computer. The computer asks before each browser joins and both
+screens show a 4-digit code; that browser's session works only from its own address, and sharing stops when you stop it
+or after 30 minutes without activity. As said above, this part isn't encrypted.
+
+## Deleting your data
+
+- **A paired device:** Remove it in Devices (on either device). That unpairs both devices and deletes what each
+  kept about the other.
+- **History and Clipboard history:** clear them in the app.
+- **Everything:** uninstall Flick. On a phone, uninstalling (or Settings › Apps › Flick › Clear storage) deletes all of
+  it. On a computer, also delete Flick's settings folder: `%APPDATA%\Flick` on Windows,
+  `~/Library/Application Support/Flick` on a Mac, `~/.config/Flick` on Linux.
+- Files you received are ordinary files in your save folder; delete them like any other file.
+
+Flick keeps nothing on any server, so there is nothing for us to delete.
+
+## Telemetry
+
+None. Flick collects no analytics, usage statistics or crash reports on its own. A crash report leaves your device
+only if you send it with Send feedback and leave it ticked.
 
 ## When something leaves your devices
 

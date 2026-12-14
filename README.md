@@ -405,7 +405,9 @@ See `CHANGES.md`.
 
 ## Privacy
 
-See [`PRIVACY.md`](PRIVACY.md); the phone app shows the same text in Settings > Help > Privacy.
+No accounts, ads, analytics or servers: what you send goes straight between your own devices, encrypted. The full
+policy, covering what is stored on your devices, encryption and keys, paired devices, Share with a browser, deleting
+your data and telemetry (none), is in [`PRIVACY.md`](PRIVACY.md). The phone app shows it in Settings > Help > Privacy.
 
 ## License
 
