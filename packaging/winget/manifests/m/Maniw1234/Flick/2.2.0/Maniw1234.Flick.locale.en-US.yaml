@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
-# written by packaging/update.js 2.1.0
+# written by packaging/update.js 2.2.0
 
 PackageIdentifier: Maniw1234.Flick
-PackageVersion: 2.1.0
+PackageVersion: 2.2.0
 PackageLocale: en-US
 Publisher: Maniw1234
 PublisherUrl: https://github.com/Maniw1234
 PublisherSupportUrl: https://github.com/Maniw1234/flick/issues
+PrivacyUrl: https://github.com/Maniw1234/flick/blob/main/PRIVACY.md
 PackageName: Flick
 PackageUrl: https://github.com/Maniw1234/flick
 License: MIT
@@ -23,6 +24,6 @@ Tags:
   - phone
   - clipboard
   - quick-share
-ReleaseNotesUrl: https://github.com/Maniw1234/flick/releases/tag/v2.1.0
+ReleaseNotesUrl: https://github.com/Maniw1234/flick/releases/tag/v2.2.0
 ManifestType: defaultLocale
 ManifestVersion: 1.12.0

@@ -94,7 +94,10 @@ function winget(me) {
   }
   if (dry) { console.log('winget: would open a pull request for ' + version); return; }
   const base = api('GET', `repos/${UPSTREAM}`).default_branch;
-  api('POST', `repos/${FORK}/merge-upstream`, { branch: base });
+  // the branch starts from the fork's default branch, synced first if gh may: syncing (or pointing a branch at upstream's
+  // newer commits) is refused when upstream changed its workflows and gh has no "workflow" scope. An older start is
+  // fine: the pull request still holds only Flick's manifests.
+  tryApi('POST', `repos/${FORK}/merge-upstream`, { branch: base });
   const head = api('GET', `repos/${FORK}/git/ref/heads/${base}`).object.sha;
   const branch = ID + '-' + version;
   if (!tryApi('GET', `repos/${FORK}/git/ref/heads/${branch}`)) api('POST', `repos/${FORK}/git/refs`, { ref: 'refs/heads/' + branch, sha: head });

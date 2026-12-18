@@ -60,6 +60,7 @@ function winget(setupSha) {
       'Publisher: Maniw1234',
       'PublisherUrl: https://github.com/Maniw1234',
       `PublisherSupportUrl: https://github.com/${REPO}/issues`,
+      `PrivacyUrl: https://github.com/${REPO}/blob/main/PRIVACY.md`,
       'PackageName: Flick',
       `PackageUrl: https://github.com/${REPO}`,
       'License: MIT',
