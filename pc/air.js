@@ -32,6 +32,10 @@ const SEL_CAP_MS = 20000;    // selecting files with no hand coming up to grab t
                              // else) keeps the camera on this long at most in any 2 minutes: the rest of its budget is
                              // left for grabs
 const HELD_MS = 20000;       // files picked up on the PC wait this long for the phone to catch them
+const PICK_ARM_MS = 350;     // an open hand must be seen this long before its fist picks files up
+const PICK_FIST_MS = 220;    // and the fist must then hold this long, in about the same place (a hand passing by
+const PICK_DRIFT = 0.1;      // or reaching for something doesn't pick anything up); view units
+const PICK_ARM_DRIFT = 0.12; // the open hand moving farther than this starts its PICK_ARM_MS again (a hand sweeping past)
 const HAND_MORE_MS = 4000;   // a hand in view while the camera waits for the grab: it waits this much longer
 const BACK_MS = 700;         // a hand opening in front of the PC puts the files back after this, unless the phone
                              // catches them first (a phone the PC's camera sees too, under the hand)
@@ -388,6 +392,7 @@ function attach(o) {
     const h = G.held;
     if (ev.type === 'leave') {
       G.open = false;
+      G.fist = null;
       // the fist went out of view with the files: they wait at the edge on the phone's side for the phone to catch them
       if (h && h.state === 'hand') toEdge(h);
       return;
@@ -401,9 +406,13 @@ function attach(o) {
       const t = Math.min(G.armedAt + CAM_RUN_MS, now + HAND_MORE_MS);
       if (t > G.armedUntil + 500) armUntil(t);
     }
-    if (ev.type === 'enter') G.open = false;            // (its first frame's pose: open counts once it's clearly so)
+    if (ev.type === 'enter') { G.open = false; G.openAt = 0; G.openPos = null; G.fist = null; }            // (its first frame's pose: open counts once it's clearly so)
     if (ev.pose === 'open' && (ev.type === 'pose' || (ev.type === 'move' && openNow(hand)))) {
+      // (held fairly still: a hand sweeping past the camera starts again wherever it is)
+      const far = !G.openPos || !Array.isArray(ev.pos) || Math.hypot(ev.pos[0] - G.openPos[0], ev.pos[1] - G.openPos[1]) > PICK_ARM_DRIFT;
+      if (!G.open || far) { G.openAt = now; G.openPos = Array.isArray(ev.pos) ? ev.pos.slice() : null; }
       G.open = true;
+      G.fist = null;
       if (h && h.state === 'hand') backSoon(h);          // opened in front of the PC again: put back
       return;
     }
@@ -414,7 +423,9 @@ function attach(o) {
       return;
     }
     // the grab: an open hand closing into a fist, a moment after files were selected, with a phone ready to catch
-    if (ev.type === 'pose' && ev.pose === 'fist' && G.open && now < G.armedUntil && G.sel.length && phones.size && !h) pick(hand);
+    if (ev.type === 'pose' && ev.pose === 'fist' && G.open && now - G.openAt >= PICK_ARM_MS && !h) G.fist = { t: now, pos: ev.pos.slice() };
+    if (G.fist && (ev.pose !== 'fist' || !Array.isArray(ev.pos) || Math.hypot(ev.pos[0] - G.fist.pos[0], ev.pos[1] - G.fist.pos[1]) > PICK_DRIFT)) { G.fist = null; G.open = false; }
+    if (G.fist && now - G.fist.t >= PICK_FIST_MS && now < G.armedUntil && G.sel.length && phones.size && !h) { G.fist = null; G.open = false; pick(hand); }
   }
 
   async function pick(p) {

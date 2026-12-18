@@ -1,5 +1,12 @@
 # Changes
 
+## 2.2.1
+
+- **Air grab only grabs when you mean it.** A fist now picks a file up only after your open hand has been held fairly
+  still for about a third of a second, and only once the fist itself has held in place for a moment. A hand sweeping
+  past the camera, a quick fist, or a hand closing as it moves away no longer grabs anything. The same goes on the PC,
+  for files you select there.
+
 ## 2.2.0
 
 Pair once, then connect and send without opening Flick on the other side. In short:

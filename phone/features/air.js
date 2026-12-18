@@ -58,13 +58,23 @@
   // view for a moment) | sent (they went; the hand is still in view) | catch (a fist that came in from outside: files
   // from the PC when it opens). pos, size: the hand in the camera's view (0..1); x, y: on the screen
   // wasOpen: the hand has been clearly open since it came into view (openRun: its frames in a row that were open)
-  const M = { mode: 'idle', wasOpen: false, openRun: 0, back: false, x: 0, y: 0, pos: [0.5, 0.5], size: 0, grabPos: null, grabSize: 0, tid: null, items: null,
+  // armed: it has been held open and fairly still over the phone for a moment (openAt: since when, and where), so a
+  // fist now is meant as a grab, not a hand passing by or picking the phone up. fist: a fist that may become a grab
+  // once it has stayed a fist, in about the same place, for a moment
+  const M = { mode: 'idle', wasOpen: false, armed: false, openAt: null, fist: null, openRun: 0, back: false, x: 0, y: 0, pos: [0.5, 0.5], size: 0, grabPos: null, grabSize: 0, tid: null, items: null,
     video: null, catchT: 0, enterT: 0, sentAt: 0, pcHeldAt: 0, askedAt: 0, goT: 0, hideT: 0, inT: 0, touch: 0, paint: null, painted: null, hint: 0 };
   const pcHolds = () => !!M.pcHeldAt && Date.now() - M.pcHeldAt < 20000;   // the PC said a fist holds files for here
   const AWAY_MS = 600;         // carrying, the hand lost in the middle of the view: the files go after this (the
                                // tracker looks for it in every frame meanwhile: a fist held still is found again)
   const CATCH_MS = 200;        // a fist that came in must be held over the phone this long before it opens to catch
   const STICK = 12;            // px: the file a hand aims at stays lit until the aim is this far over another
+  const ARM_MS = 350;          // an open hand must be held over the phone this long before a fist grabs
+  const ARM_DRIFT = 0.12;      // (view units) and move less than this meanwhile: a hand sweeping past isn't aiming
+  const HALF_MS = 500;         // a half-closed hand stays armed this long (a slow close)
+  const FIST_MS = 220;         // the fist must then hold this long (after the stream's own short hold)
+  const FIST_DRIFT = 0.1;      // without moving more than this: a hand closing as it moves away isn't grabbing
+  const far = (a, b, d) => Math.hypot(a[0] - b[0], a[1] - b[1]) > d;
+  const disarm = () => { M.armed = false; M.openAt = null; M.fist = null; };
   const OPEN_N = 3;            // frames in a row a hand must look open to count as open (the first frame of a hand
                                // coming into view can look open when it isn't: a fist bringing files from the PC)
 
@@ -88,6 +98,7 @@
   }
 
   function enter(e) {
+    disarm();
     M.openRun = 0;                                        // (its frames are counted by move, this one too)
     if (M.mode === 'away') {                              // back before the files went
       clearTimeout(M.goT);
@@ -110,7 +121,8 @@
     // a fist that came in looking half closed (the tracker's first frames of a hand moving in), or one closing over the
     // phone while the PC holds files for it, never having been open here: a fist bringing files from the PC
     if (M.mode === 'hover' && e.pose === 'fist' && !M.wasOpen && (Date.now() - M.enterT < 700 || pcHolds())) { M.mode = 'catch'; M.catchT = Date.now(); return; }
-    if (M.mode === 'hover' && e.pose === 'fist') grab(e);
+    // a fist over the phone after a steady open hand: it grabs if it stays a fist, in place, for a moment (move)
+    if (M.mode === 'hover' && e.pose === 'fist') { if (M.armed) M.fist = { e, t: Date.now(), pos: e.pos.slice() }; }
     else if (M.mode === 'carry' && e.pose === 'open') released(e.aim || e.pos);
     else if (M.mode === 'catch' && e.pose === 'open') { opened(); M.mode = 'hover'; }
   }
@@ -134,8 +146,21 @@
   function move(e) {
     M.openRun = e.pose === 'open' && (e.raw || e.pose) === 'open' ? M.openRun + 1 : 0;
     if (M.openRun >= OPEN_N) M.wasOpen = true;
+    // arming: open and fairly still for a moment (moving far starts the moment again); any other pose but the fist
+    // it closes into ends it
+    const now = Date.now();
+    if (e.pose === 'open' && (e.raw || e.pose) === 'open') {
+      if (!M.openAt || far(e.pos, M.openAt.pos, ARM_DRIFT)) { M.openAt = { t: now, pos: e.pos.slice() }; M.armed = false; }
+      else if (now - M.openAt.t >= ARM_MS) M.armed = true;
+      M.openT = now;
+    // closing (half closed on the way to a fist) keeps it armed for a moment; a hand that stays half open doesn't
+    } else if (e.pose !== 'fist' && e.raw !== 'fist' && now - (M.openT || 0) > HALF_MS) { M.openAt = null; M.armed = false; }
+    if (M.fist) {
+      if (M.mode !== 'hover' || e.pose !== 'fist' || far(e.pos, M.fist.pos, FIST_DRIFT)) { M.fist = null; if (e.pose === 'fist') M.armed = false; }
+      else if (now - M.fist.t >= FIST_MS) { const f = M.fist; disarm(); grab(f.e); }
+    }
     // files thrown with the hand still in view: a moment later it can hover and grab again (no need to leave first)
-    if (M.mode === 'sent' && Date.now() - M.sentAt > 450 && e.pose !== 'fist') { M.mode = 'hover'; M.wasOpen = e.pose === 'open'; }
+    if (M.mode === 'sent' && Date.now() - M.sentAt > 450 && e.pose !== 'fist') { M.mode = 'hover'; M.wasOpen = e.pose === 'open'; disarm(); }
     const [x, y] = toScreen(e.pos);
     // where the hand aims: while its pose changes (a hand closing into a fist moves as it closes), where it was before
     // the change began (stream.js); else where it is
@@ -178,7 +203,7 @@
   }
 
   function grab(e) {
-    if (Date.now() - M.touch < 600 || !M.wasOpen) return;  // a finger on the screen is touching, not grabbing
+    if (Date.now() - M.touch < 600 || !M.wasOpen) return;  // (armed already: see move)  // a finger on the screen is touching, not grabbing
     const pv = preview();
     if (!pv && !gridFree()) return;
     let items = [], rect = null;
@@ -236,6 +261,7 @@
   function hideHeldIn(ms) { clearTimeout(M.hideT); M.hideT = setTimeout(hideHeld, ms); }
 
   function leave(e) {
+    disarm();
     spot.hidden = true;
     setHover(null);
     M.paint = null;
@@ -287,7 +313,7 @@
 
   function putBack() {
     const tid = M.tid, items = M.items || [];
-    Object.assign(M, { tid: null, mode: 'hover', wasOpen: true });
+    Object.assign(M, { tid: null, mode: 'hover', wasOpen: true, armed: false, openAt: null, fist: null });
     clearTimeout(M.goT);
     if (tid) A.airCancel(tid);
     const pv = preview();
@@ -421,6 +447,7 @@
   function handGone() {
     if (M.mode === 'carry' || M.mode === 'away') putBack();
     Object.assign(M, { mode: 'idle', wasOpen: false, openRun: 0, back: false, paint: null });
+    disarm();
     spot.hidden = true;
     setHover(null);
     if (stream) stream.reset();
