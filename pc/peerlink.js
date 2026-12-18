@@ -1358,7 +1358,7 @@ class Peers extends EventEmitter {
                     : e.code === 'EUNCONFIRMED' ? 'Sent, but ' + nm + ' didn’t say whether it saved them. Check there before sending again.'
                       : e.code === 'ESHORT' ? (single ? 'The file' : 'A file') + ' changed while it was being sent. Try again.'
                         : e.code === 'EREAD' ? (single ? 'That file' : 'A file') + ' can’t be read any more.'
-                          : reach ? 'Couldn’t reach ' + nm + '. Make sure Flick is open there, on the same network.'
+                          : reach ? 'Couldn’t reach ' + nm + '. Open Flick on it, on the same network.'
                             : 'Sending to ' + nm + ' didn’t work. Try again.';
       // (canceled there by its user: nothing went wrong with the device, so its row doesn't say it as an error. Flick
       // closed there: said until it answers on the network again, as when it can't be reached)

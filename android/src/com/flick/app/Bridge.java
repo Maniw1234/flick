@@ -149,6 +149,9 @@ final class Bridge {
         a.runOnUiThread(new Runnable() { @Override public void run() { a.updater().install(a); } });
     }
 
+    /** Files the PC offers, asked in a notification (Flick open but not in front): Offers. */
+    @JavascriptInterface public void offerNote(String pcId, String json) { Offers.fromPage(a, pcId, json); }
+    @JavascriptInterface public boolean inFront() { return Page.inFront(); }
     @JavascriptInterface public String getPref(String k) { return prefs.getString("p:" + k, ""); }
     @JavascriptInterface public void setPref(String k, String v) { prefs.edit().putString("p:" + k, v == null ? "" : v).apply(); }
 
@@ -222,6 +225,20 @@ final class Bridge {
 
     @JavascriptInterface public void tlsClose(int port) { TlsProxy.close(port); }
 
+    /** 2.2: joins the PC's own Wi-Fi network (HotJoin), answered {ok}. */
+    @JavascriptInterface
+    public void hotJoin(final String req, final String ssid, final String pass) {
+        LINKS.execute(new Runnable() {
+            @Override public void run() {
+                boolean ok = false;
+                try { ok = HotJoin.join(a, ssid, pass, 25000); } catch (Throwable e) { Bg.warn("hotjoin", e); }
+                a.result(req, "{\"ok\":" + ok + "}");
+            }
+        });
+    }
+    @JavascriptInterface public void hotLeave() { HotJoin.leave(a); }
+    @JavascriptInterface public boolean hotJoined() { return HotJoin.joined(); }
+
     /** Where requests to the link at this local port go (the Bluetooth link's: "http://127.0.0.1:<port>/k/<key>"), or "". */
     @JavascriptInterface
     public String relayBase(int port) {
@@ -243,6 +260,17 @@ final class Bridge {
             javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
             mac.init(new javax.crypto.spec.SecretKeySpec(token.getBytes("UTF-8"), "HmacSHA256"));
             String msg = "flick-auth-v1|" + role + "|" + nonceP + "|" + nonceS + "|" + chan + "|" + a.deviceId() + "|" + pcId;
+            return hex(mac.doFinal(msg.getBytes("UTF-8")));
+        } catch (Throwable e) { return ""; }
+    }
+
+    /** HMAC-SHA256 of msg with key (both as UTF-8), in hex: the proof that a PC's pairing QR code was scanned. */
+    @JavascriptInterface
+    public String hmacHex(String key, String msg) {
+        if (key == null || key.length() == 0 || msg == null) return "";
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
             return hex(mac.doFinal(msg.getBytes("UTF-8")));
         } catch (Throwable e) { return ""; }
     }
@@ -499,6 +527,10 @@ final class Bridge {
     @JavascriptInterface public void peerForget(String id) { try { Peers.get(a).client().forget(id, true); } catch (Throwable e) { Bg.warn("peers", e); } }
     /** Allow / Don't allow, for a phone asking to pair with this one ("peer-ask"). */
     @JavascriptInterface public void peerAnswer(String device, boolean allow) { Peers.get(a).answer(device, allow); }
+    /** This phone's pairing QR code (another phone's Scan code reads it), or "" when it can't take requests now. */
+    @JavascriptInterface public String peerQr() { try { return Peers.get(a).qrText(); } catch (Throwable e) { return ""; } }
+    /** Pairs with the phone whose code was scanned ("FLICK1P;..."): false when the text isn't one. */
+    @JavascriptInterface public boolean peerPairQr(String text) { try { return Peers.get(a).pairQr(text); } catch (Throwable e) { Bg.warn("peers", e); return false; } }
     // Connect: the screen is showing (discovery says so to devices whose user holds Connect), and the user is holding it
     // here (PCs and phones nearby are looked for every 300 ms meanwhile)
     @JavascriptInterface public void connectReady(boolean on) { Peers.get(a).setReady(on); }

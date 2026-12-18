@@ -55,6 +55,7 @@
   const close0 = page.close;
   page.close = () => { const r = close0(); if (r) scan(false); return r; };
 
+  X.openPhones = () => openPage();
   function openPage() {
     scan(true);
     S = cleanState(A.njson('peerState') || S);

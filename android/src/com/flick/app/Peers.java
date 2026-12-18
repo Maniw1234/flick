@@ -368,6 +368,38 @@ final class Peers {
         return n;
     }
 
+    // ------------------------------------------------------------ the pairing QR code (PeerServer.qrText)
+    /** This phone's pairing QR code's text, or "" when it can't take requests now (receiving off, no network). */
+    String qrText() {
+        PeerServer s;
+        synchronized (this) { s = server; }
+        if (s == null) return "";
+        java.util.List<String> ips = new java.util.ArrayList<String>();
+        try {
+            for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.net.InetAddress ad : java.util.Collections.list(ni.getInetAddresses())) {
+                    if (ad instanceof java.net.Inet4Address && !ad.isLoopbackAddress() && !ad.isLinkLocalAddress() && ips.size() < 4) ips.add(ad.getHostAddress());
+                }
+            }
+        } catch (Throwable e) { /* none */ }
+        return s.qrText(id(), ips);
+    }
+    /** Pairs with the phone whose pairing QR code was scanned here ("FLICK1P;..."): false when it isn't one. */
+    boolean pairQr(String text) {
+        String[] p = String.valueOf(text).split(";", -1);
+        if (p.length != 6 || !"FLICK1P".equals(p[0]) || !p[1].matches("[\\w-]{1,64}")) return false;
+        String fp = PeerServer.unb64url(p[2]), k = PeerServer.unb64url(p[5]);
+        int port;
+        try { port = Integer.parseInt(p[3]); } catch (Exception e) { return false; }
+        if (!fp.matches("[0-9a-f]{64}") || !k.matches("[0-9a-f]{32}") || port < 1 || port > 65535 || p[1].equals(id())) return false;
+        java.util.List<String> ips = new java.util.ArrayList<String>();
+        for (String ip : p[4].split(",")) if (ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) ips.add(ip);
+        if (ips.isEmpty()) return false;
+        client().pairQr(p[1], fp, port, ips, k);
+        return true;
+    }
+
     // ------------------------------------------------------------ for the page (Bridge)
     synchronized PeerClient client() {
         if (client == null) {
@@ -758,7 +790,7 @@ final class Peers {
     }
 
     // ------------------------------------------------------------ "Ask each time": files from a device wait for Accept
-    static final long ACCEPT_MS = 60000;
+    static final long ACCEPT_MS = 120000;                  // 2.2: two minutes, then it counts as no
     private static final class Q {
         String tid, device, from, name, kind;
         long size; int count; boolean folder;
@@ -779,7 +811,7 @@ final class Peers {
     /** Files from this device wait for Accept here ("Ask each time", kept with its pairing). */
     boolean asks(String device) {
         if (device == null || device.isEmpty()) return false;
-        synchronized (serverSide) { JSONObject a = allowed.optJSONObject(device); return a != null && a.optBoolean("ask", false); }
+        synchronized (serverSide) { JSONObject a = allowed.optJSONObject(device); return a != null && a.optBoolean("ask", true); }   // 2.2: asks unless set to save as they come
     }
 
     /** "Ask each time" (on) or "Always accept" for files from a paired device. */
@@ -787,7 +819,7 @@ final class Peers {
         synchronized (serverSide) {
             JSONObject a = allowed.optJSONObject(device);
             if (a == null) return;
-            try { if (on) a.put("ask", true); else a.remove("ask"); } catch (Exception e) { return; }
+            try { if (on) a.remove("ask"); else a.put("ask", false); } catch (Exception e) { return; }
             serverSide.saved();
         }
     }
@@ -1060,6 +1092,12 @@ final class Peers {
                 }
             } catch (Throwable e) { return; }
             Page.event("peer-ask", "device", device, "name", name, "code", code, "seq", seq, "again", again, "kind", "pc".equals(kind) ? "pc" : "phone");
+            changed();
+        }
+
+        @Override
+        public void qrPaired(String device, String name) {
+            Page.event("peer-qr-paired", "device", device, "name", name);
             changed();
         }
 

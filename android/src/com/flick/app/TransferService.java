@@ -315,7 +315,7 @@ public class TransferService extends Service {
         // (nothing moved yet: starting, the bar sliding, rather than "0 bytes of 26 MB")
         int pct = it.done > 0 ? it.pct() : -1;
         String dev = iso(who(it)), text;
-        if (waiting) text = "Waiting for " + dev + ("pc".equals(it.kind) && !in ? " · it carries on when it’s back" : "");
+        if (waiting) text = "pc".equals(it.kind) && !in ? "Open Flick on " + dev + " · it sends when Flick is back" : "Waiting for " + dev;
         else {
             text = (in ? "From " : "To ") + dev;
             if (pct >= 0) text += " · " + pct + "% · " + size(Math.min(it.done, it.total)) + " of " + size(it.total);

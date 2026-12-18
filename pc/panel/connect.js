@@ -110,7 +110,8 @@
     const hs = C.hot || {};
     const stays = C.hotStays && /^(idle|none|done|failed)$/.test(C.phase) ? C.hotStays : null;
     const sig = JSON.stringify([C.phase, !!C.hotCan, C.phase === 'hot' ? [hs.state, hs.ssid, hs.pass, !!hs.qr] : 0,
-      C.phase === 'choose' ? C.list : 0, C.phase === 'asking' ? [C.code, sameAsked(), linking()] : 0, stays ? stays.ssid : 0]);
+      C.phase === 'choose' ? C.list : 0, C.phase === 'asking' ? [C.code, sameAsked(), linking()] : 0, stays ? stays.ssid : 0,
+      C.phase === 'idle' && C.pairQr ? [C.pairQr.d, !!C.pairOpen] : 0]);
     const draw = sig !== drawn;
     const had = draw && body.contains(document.activeElement) ? document.activeElement.dataset.k || '' : null;
     if (draw) { drawn = sig; body.textContent = ''; }
@@ -235,7 +236,13 @@
         b = t && t.kind === 'phone' ? 'It connects to this PC in a moment. Send files either way.' : 'Send files either way: drop them on it in Devices.';
         break;
       case 'failed': a = 'Not connected'; b = C.why || 'It didn’t work. Hold Connect to try again.'; break;
-      default: break;
+      default:
+        // the pairing QR code: the Flick app on a phone scans it, and they're paired (nothing to compare or allow)
+        if (C.phase === 'idle' && C.pairQr) {
+          if (C.pairOpen && !nudge) { a = 'Scan with Flick on your phone'; b = 'Open Flick on your phone, tap Scan code and point it here. Or hold Connect.'; }
+          if (draw) pairCode(C.pairQr, !!C.pairOpen);
+        }
+        break;
     }
     // this PC's own Wi-Fi network, still on for a phone connected over it: said, and it can be turned off here
     if (draw && stays) {
@@ -254,6 +261,31 @@
       const f = had ? body.querySelector('[data-k="' + CSS.escape(had) + '"]') : null;
       (f || btn).focus({ preventScroll: true });
     }
+  }
+  let pairShown = false;
+  function pairCode(qr, open) {
+    const box = el('div', 'cnqr cnpair');
+    box.id = 'cnPairQr';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', 'Code for the Flick app on your phone to scan. It pairs the phone with this PC.');
+    const NS = 'http://www.w3.org/2000/svg';
+    const sv = document.createElementNS(NS, 'svg');
+    const px = Math.max(1, Math.floor(168 / qr.n)) * qr.n;
+    sv.setAttribute('viewBox', '0 0 ' + qr.n + ' ' + qr.n);
+    sv.setAttribute('width', px); sv.setAttribute('height', px);
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', qr.d);
+    sv.appendChild(path);
+    box.appendChild(sv);
+    if (open) { body.appendChild(box); return; }
+    // (a phone is paired already: behind a link, so Home stays as it was)
+    const l = key(el('button', 'link cnscan', pairShown ? 'Hide the code' : 'Scan to pair a phone'), 'pairqr');
+    l.type = 'button';
+    l.setAttribute('aria-expanded', String(pairShown));
+    l.setAttribute('aria-controls', 'cnPairQr');
+    box.hidden = !pairShown;
+    l.onclick = () => { pairShown = !pairShown; box.hidden = !pairShown; l.textContent = pairShown ? 'Hide the code' : 'Scan to pair a phone'; l.setAttribute('aria-expanded', String(pairShown)); };
+    body.append(l, box);
   }
   // a phone on another Wi-Fi: this PC's own network, joined from a code (main takes back a request it's asking first)
   function hotWay() {

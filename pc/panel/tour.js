@@ -16,7 +16,7 @@
   // moving: body.touring, tour.css; Connect even with a phone connected: start()). Devices, History and Settings are
   // on the bar (nav.js). (Clipboard sync is named once Advanced settings has it: a phone with the features connected)
   const STEPS = [
-    { at: ['cnBtn'], t: 'Connect a device', d: 'Press and hold Connect here, or on your phone. The other device asks to allow it: check that both show the same code.' },
+    { at: ['cnBtn'], t: 'Connect a device', d: 'Scan the code here with the Flick app on your phone (Scan code) and they’re paired. Or press and hold Connect here or on the phone: the other device asks to allow it, with the same code on both.' },
     { at: ['sendFiles'], t: 'Send files', d: 'Once a device is connected, pick files to send here. You can also drop files anywhere on this window.' },
     { at: ['xf'], t: 'Transfers', d: 'Files on the move show here, at the top of the window, with how far each one has got.' },
     { at: ['tabDevices'], t: 'Devices', d: 'Your phones and your other computers with Flick. Drop files on a device there to send them to it.' },

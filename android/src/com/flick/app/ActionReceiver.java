@@ -19,6 +19,7 @@ public class ActionReceiver extends BroadcastReceiver {
             if (RING_STOP.equals(a)) Ringer.stop(c, "user");
             else if (BG_OFF.equals(a)) { LinkService.stop(c); Page.featuresChanged(); }
             else if (ACCEPT.equals(a) || DECLINE.equals(a)) Peers.get(c).decide(i.getStringExtra("tid"), ACCEPT.equals(a), "declined");
+            else if (Offers.YES.equals(a) || Offers.NO.equals(a)) Offers.answer(c, i, Offers.YES.equals(a));   // files a PC offers (2.2)
             else if (MOVING_CANCEL.equals(a)) Moving.cancelSoon(i.getStringExtra("key"));
         } catch (Throwable e) { Bg.warn("action", e); }
     }

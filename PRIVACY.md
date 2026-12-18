@@ -1,6 +1,6 @@
 # Flick privacy policy
 
-Effective 9 November 2026, updated 14 December 2026. This covers Flick for Android (from Google Play or GitHub) and Flick for Windows, Mac and
+Effective 9 November 2026, updated 18 December 2026. This covers Flick for Android (from Google Play or GitHub) and Flick for Windows, Mac and
 Linux. The phone app shows the same text in Settings › Help › Privacy (`phone/features/privacy.js`): change both
 together.
 
@@ -22,8 +22,11 @@ plain HTTP on your local network, where others on that network could read it.
   With "Let your PC browse this phone" on, your paired computer can see and copy them; it can't change or delete them.
 - **The camera**, only while you use Air grab. The pictures are looked at on the phone to find your hand, and are never
   saved or sent.
-- **Wi-Fi and Bluetooth**, to find your devices nearby and connect to them. Android calls this location access on some
-  versions; Flick doesn't use or keep your location.
+- **Wi-Fi and Bluetooth**, to find your devices nearby and connect to them. When your phone reaches your computer only
+  over Bluetooth, Flick can join the computer's own hotspot for faster transfers (Android asks you first). Android
+  calls this location access on some versions; Flick doesn't use or keep your location.
+- **The camera**, also while you scan another device's pairing QR code. The picture is read on the phone and never
+  saved or sent.
 
 ## What stays on your device
 
@@ -35,7 +38,8 @@ Clipboards that a password manager marks as private are never sent or kept.
 
 - Each computer makes its own TLS certificate the first time Flick runs, and keeps it in Flick's settings folder.
   Everything between your devices travels over TLS (Bluetooth links are encrypted by Bluetooth).
-- When you pair, both screens show the same 6-digit code, and you confirm it on both. The phone then remembers that
+- When you pair, you either scan the QR code the other device shows (it holds a one-time secret, good for one pairing
+  within 10 minutes), or both screens show the same 6-digit code and you confirm it on both. The phone then remembers that
   computer's certificate and connects to no other, and the two devices share a random token. The token is never sent
   again: each connection proves it with a check over fresh random numbers, so someone on your network can't read it or
   pretend to be one of your devices.

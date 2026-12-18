@@ -21,7 +21,7 @@ const QUIET_KINDS = new Set(['screenshot', 'photo', 'share', 'pull']);   // pull
 const ROUTES = {
   '/api/events': 'GET', '/api/clip': 'POST', '/api/link': 'POST', '/api/notify': 'POST',
   '/api/sync/pair': 'POST', '/api/sync/list': 'GET', '/api/sync/get': 'GET', '/api/sync/put': 'POST', '/api/sync/unpair': 'POST',
-  '/api/browse': 'POST',
+  '/api/browse': 'POST', '/api/offer-answer': 'POST', '/api/hotspot': 'POST',
 };
 
 /** An http(s) link a phone or the user gave, normalized, or null. max: its longest (what phones and other computers
@@ -68,6 +68,10 @@ class PhoneApi {
       case '/api/sync/get': p = this._syncGet(req, res, device, q); break;
       case '/api/sync/put': p = this._syncPut(req, res, device, q); break;
       case '/api/sync/unpair': p = this._sync(req, res).then((sy) => { if (sy) { sy.unpair(device, q.get('pair')); this.s._json(res, 200, { ok: true }); } }); break;
+      // 2.2: Accept or Decline in the notification of files this PC offered while Flick was closed there (main.js)
+      case '/api/offer-answer': p = this._post(req, res, JSON_MAX, (b) => { if (typeof b.oid !== 'string') return { code: 400, error: 'bad' }; this.s.emit('offer-answer', { device, oid: b.oid.slice(0, 24), yes: b.yes === true }); return { ok: true }; }); break;
+      // 2.2: a phone that reached this PC over Bluetooth asks for this PC's own Wi-Fi network, to join it by itself
+      case '/api/hotspot': p = this._post(req, res, JSON_MAX, () => (this.s.hotspotFor ? this.s.hotspotFor(device) : { code: 503, error: 'off' })); break;
       case '/api/browse': p = this._post(req, res, JSON_MAX, (b) => (this.s.browse ? this.s.browse.reply(device, b) : { code: 503, error: 'off' })); break;
       default: return false;
     }
@@ -119,7 +123,7 @@ class PhoneApi {
   async _post(req, res, max, fn) {
     const b = await this._readJson(req, max);
     if (b.error) return this._refuse(req, res, b.code, b.error);
-    const r = fn(b.obj);
+    const r = await fn(b.obj);
     if (r.error) return this._refuse(req, res, r.code || 400, r.error);
     this.s._json(res, 200, r);
   }

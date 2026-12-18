@@ -593,12 +593,34 @@ final class PeerClient {
      * end) the pairing completes as soon as the other phone's user allows it there; any other way the user here also
      * says the code here is the one there (confirm): a stranger's phone in range could answer the hold, and allow itself.
      */
-    void pair(final String id, final boolean auto) {
+    void pair(final String id, final boolean auto) { pair(id, auto, null, null); }
+
+    /** Pairs with the phone whose pairing QR code was scanned here (Peers.pairQr): its first address that answers. */
+    void pairQr(final String id, final String fp, final int port, final List<String> ips, final String key) {
+        work.execute(new Runnable() {
+            @Override public void run() {
+                String ip = null;
+                for (String a : ips) {
+                    Socket s = new Socket();
+                    try { s.connect(new java.net.InetSocketAddress(a, port), 2500); ip = a; break; }
+                    catch (Throwable e) { /* the next one */ }
+                    finally { try { s.close(); } catch (Throwable e) { /* ignore */ } }
+                }
+                Found f = new Found();
+                f.id = id; f.name = "The other phone"; f.kind = "phone"; f.ip = ip != null ? ip : ips.get(0); f.port = port; f.via = "wifi";
+                f.seen = f.ipSeen = PeerServer.mono();
+                pair(id, false, f, new String[]{fp, key});
+            }
+        });
+    }
+
+    // qr: the scanned code's certificate and secret (pairQr), with the address it was found at (over)
+    void pair(final String id, final boolean auto, final Found over, final String[] qr) {
         final long t0 = PeerServer.mono();
         // (counted first: a request that ends at once is one too; what an earlier one left goes with it, so words the
         // list shows with this number are this request's)
         synchronized (busy) { Integer n = attempts.get(id); attempts.put(id, n == null ? 1 : n + 1); errors.remove(id); unreached.remove(id); }
-        final Found f = reachable(id);
+        final Found f = over != null ? over : reachable(id);
         if (f == null) {
             // gone since it was seen: said as when pairing can't reach it
             String nm = nameOf(id);
@@ -608,7 +630,7 @@ final class PeerClient {
         }
         final Busy b = new Busy();
         b.what = "pairing";
-        b.codeOk = auto && "usb".equals(f.via);
+        b.codeOk = (auto && "usb".equals(f.via)) || qr != null;      // (a scanned code: nothing to compare)
         boolean going;
         synchronized (busy) { going = busy.containsKey(id); if (!going) { busy.put(id, b); errors.remove(id); unreached.remove(id); } }
         if (going) { told(t0); return; }                // (a pairing or a send going with it already: the list says so)
@@ -617,7 +639,8 @@ final class PeerClient {
             @Override public void run() {
                 Link link = null;
                 try {
-                    link = Link.open(PeerClient.this, f.ip, f.port, null, null, id, 6000, b);
+                    link = Link.open(PeerClient.this, f.ip, f.port, qr != null ? qr[0] : null, null, id, 6000, b);
+                    if (qr != null) link.qrKey = qr[1];
                     b.link = link;
                     b.opening = null;
                     if (b.canceled) throw new Fail("canceled", "ECANCELED");
@@ -1930,6 +1953,7 @@ final class PeerClient {
         final PeerClient pc;
         final String ip; final int port; final String token, expect;
         Socket sock, raw; OutputStream out; String fp;
+        String qrKey;                                         // the scanned pairing QR code's secret (pairQr)
         volatile boolean open = true, trusted, connected, proved;
         String nonceP, peerId, peerName;
         volatile long idleAt;
@@ -2027,7 +2051,11 @@ final class PeerClient {
         // another code), can pick numbers that steer the code, or try again and again unseen until two codes match.
         String pair(OnCode onCode, int ms, Busy b) throws Exception {
             String n = pc.rid(16);
-            send(new JSONObject().put("t", "connect").put("commit", PeerServer.sha256(n)));
+            String commit = PeerServer.sha256(n);
+            JSONObject c = new JSONObject().put("t", "connect").put("commit", commit);
+            // (the other phone's pairing QR code was scanned: its secret proves it, bound to this link and this commitment)
+            if (qrKey != null && fp != null) c.put("qr", PeerServer.hmacHex(qrKey, "flick-qr-v1|" + fp + "|" + pc.host.id() + "|" + commit));
+            send(c);
             JSONObject m = await(new String[]{"pairing", "denied"}, 15000);
             if ("denied".equals(PeerServer.str(m, "t"))) throw new Fail("not allowed", "EDENIED");
             String commitS = PeerServer.str(m, "commit");

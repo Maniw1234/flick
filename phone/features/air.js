@@ -449,6 +449,7 @@
     else if (e.t === 'locked' || e.t === 'unlocked') { locked = e.t === 'locked'; update(); }
     else if (e.t === 'resume') { paused = false; deniedSaid = false; if (/denied|nocamera|error/.test(camState)) camState = 'off'; update(); }
     else if (e.t === 'camera') {
+      if (X.camFor === 'qr') return;                     // (asked for Scan code: features/qrpair.js)
       on = camOk();
       A.pref.set('air', on ? '1' : '');
       if (on) A.toast('Air grab is on: make a fist over a file, then move it to your PC', 3200);

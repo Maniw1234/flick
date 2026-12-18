@@ -1166,12 +1166,15 @@ function queueForPhone(paths) {
   const files = expandPaths(paths);
   if (!files.length) return;
   if (server && server.connected) { sendPathsToPhone(files); if (files.more || files.deep) onlyFirst('go to the phone', files); return; }
+  // Flick closed on the phone, its background link up (2.2): it's asked in a notification there
+  const bgd = server && server.eventTarget();
+  if (bgd && !server._pageFor(bgd) && server.api.streams.has(bgd) && offerFiles(bgd, files, null, null, true)) return;
   const cut = files.more || sendQueue.length + files.length > MAX_SEND;
   sendQueue = sendQueue.concat(files).slice(0, MAX_SEND);
   sendQueue.at = Date.now();
   log('queued', files.length, 'file(s) for the phone');
   showPanel();
-  if (panel) panelSend('panel:note', { text: 'Connect your phone and ' + (files.length === 1 ? path.basename(files[0]) : files.length + ' files') + ' will be sent.' + (cut ? ' (Only the first ' + MAX_SEND + ' files: send the rest after them.)' : '') + (files.deep ? ' Some files deeper than ' + DEPTH_SEND + ' folders were left out.' : '') });
+  if (panel) panelSend('panel:note', { text: 'Open Flick on your phone and ' + (files.length === 1 ? path.basename(files[0]) : files.length + ' files') + ' will be sent.' + (cut ? ' (Only the first ' + MAX_SEND + ' files: send the rest after them.)' : '') + (files.deep ? ' Some files deeper than ' + DEPTH_SEND + ' folders were left out.' : '') });
 }
 function flushSendQueue() {
   if (!sendQueue.length || !server || !server.connected) return;
@@ -1206,8 +1209,77 @@ const THUMB_MS = 900;
 const THUMBS_AHEAD = IS_WIN ? 0 : 3;              // Windows makes its thumbnails on this thread: one at a time there
 // the phone shows its cards coming in as this screen's leave it (the animations take 0.75 s to send a card off the edge)
 const FLY_OUT_MS = 650;
+// 2.2 Accept or Decline: files go to a phone (2.2 or later) only once it says yes. It is asked with {t:'offer'} over
+// its page or, with Flick closed there, its background link (a notification with Accept and Decline); a phone set to
+// "Save as they come" for this PC says yes by itself. No answer within 2 minutes counts as no, and the window says so.
+const OFFER_CODE = 120200;                       // phone app version code (2.2.0) that answers offers
+const OFFER_MS = 120000;
+const offers = new Map();                        // oid -> { device, list, screenY, opts, bg, sum, timer }
+const accepted = [];                             // accepted while Flick was closed on the phone: sent once it connects
+function offerSummary(paths) {
+  const kinds = paths.map((p) => kindOf(path.basename(p)));
+  const n = paths.length, size = paths.reduce((s, p) => { try { return s + fs.statSync(p).size; } catch (e) { return s; } }, 0);
+  const what = n === 1 ? path.basename(paths[0]) : kinds.every((k) => k === 'image') ? n + ' photos' : kinds.every((k) => k === 'video') ? n + ' videos' : n + ' files';
+  return { count: n, size, what: what.slice(0, 120) };
+}
+function phoneName(device) { return (server && server.devices && server.devices[device] && server.devices[device].name) || 'your phone'; }
+// bg: asked over the phone's background link (Flick closed there): the files go once its page connects
+function offerFiles(device, paths, screenY, opts, bg) {
+  const oid = require('crypto').randomBytes(6).toString('hex');
+  const sum = offerSummary(paths);
+  const msg = Object.assign({ t: 'offer', oid, from: (server && server.name) || os.hostname() }, sum);
+  const sent = bg ? server.api.streamSend(device, msg) : server.pushToPhone(msg, device);
+  if (!sent) return false;
+  const o = { device, list: paths, screenY, opts, bg, sum };
+  o.timer = setTimeout(() => offerDone(oid, false, 'timeout'), OFFER_MS);
+  offers.set(oid, o);
+  log('offered', sum.count, 'file(s) to', phoneName(device), bg ? '(in the background)' : '');
+  panelSend('panel:note', { text: 'Waiting for ' + phoneName(device) + ' to accept ' + sum.what + '…' });
+  return true;
+}
+function offerDone(oid, yes, why, device) {
+  const o = offers.get(oid);
+  if (!o || (device && device !== o.device)) return;
+  offers.delete(oid);
+  clearTimeout(o.timer);
+  const name = phoneName(o.device);
+  if (!yes) {
+    log('offer', oid, why);
+    const text = why === 'timeout' ? name + ' didn’t answer, so ' + o.sum.what + ' wasn’t sent.' : name + ' declined ' + o.sum.what + '.';
+    panelSend('panel:note', { text });
+    if (feats && !(panel && panel.isVisible())) feats.toast({ title: text, body: '', silent: true });
+    return;
+  }
+  log('offer', oid, 'accepted');
+  panelSend('panel:note', { text: '' });
+  if (server && server._pageFor(o.device)) { sendPathsToPhone(o.list, o.screenY, Object.assign({}, o.opts || {}, { device: o.device, asked: true })); return; }
+  // accepted in the notification: they go when Flick opens there (its Accept opens it)
+  o.waitAt = Date.now();
+  accepted.push(o);
+  panelSend('panel:note', { text: name + ' accepted. Sending when Flick opens there…' });
+}
+function flushAccepted() {
+  for (let i = accepted.length - 1; i >= 0; i--) {
+    const o = accepted[i];
+    if (Date.now() - o.waitAt > QUEUE_MS) { accepted.splice(i, 1); continue; }
+    if (server && server._pageFor(o.device)) {
+      accepted.splice(i, 1);
+      panelSend('panel:note', { text: '' });
+      setTimeout(() => sendPathsToPhone(o.list, o.screenY, Object.assign({}, o.opts || {}, { device: o.device, asked: true })), 1200);
+    }
+  }
+}
 async function sendPathsToPhone(list, screenY, opts) {
   if (!server || !server.connected) return 0;
+  if (!(opts && opts.asked)) {
+    const device = (opts && opts.device) || (server.session && server.session.device);
+    if (device && server.appOf(device) >= OFFER_CODE) {
+      const paths = expandPaths(list);
+      if (!paths.length) return 0;
+      server.pushToPhone({ t: 'edge', on: false }, device);
+      return offerFiles(device, paths, screenY, opts, false) ? paths.length : 0;
+    }
+  }
   const device = (opts && opts.device) || undefined;
   const paths = expandPaths(list);
   if (!paths.length) return 0;
@@ -1687,7 +1759,7 @@ function panelState() {
     bluetooth: store.bluetooth, btState: btState, quickShare: store.quickShare, qsState: qsState, airCam: store.airCam !== false, airCamState: air ? air.camState : 'off',
     via: s && s.connected ? s.via || '' : '',
     // (your other devices are listed in their own view, Devices: devices.js)
-    devices: Object.entries(store.devices || {}).filter(([, d]) => !d.peer).map(([id, d]) => ({ id, name: d.name, added: d.added, waiting: !!d.phoneProv, ask: !!(store.acceptMode && store.acceptMode[id] === 'ask') })),
+    devices: Object.entries(store.devices || {}).filter(([, d]) => !d.peer).map(([id, d]) => ({ id, name: d.name, added: d.added, waiting: !!d.phoneProv, ask: askOn(id) })),
     displays: displays().map((d, i) => ({ id: d.id, label: `Display ${i + 1} (${d.size.width}×${d.size.height})`, primary: d.id === screen.getPrimaryDisplay().id })),
     displayId: store.displayId, firstRun: store.firstRun, news: newsPending(),
     fx: !!store.fx, fxCant: noComp, tour: !store.tourDone && panelUp(),
@@ -2644,8 +2716,20 @@ function askedFor(t) {
   return got.slice(0, 500).every((x) => among(x, names));
 }
 // the questions show in the window, in front of whatever the user is doing (like a phone asking to pair)
+// files from a device ask first unless it's set to Save as they come (ask.js)
+const askOn = (id) => !(store.acceptMode && store.acceptMode[id] === 'always');
+const fmtBytes = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : n >= 1e3 ? Math.round(n / 1e3) + ' KB' : n + ' bytes');
 function askFront(on, fresh) {
   if (on && fresh) {
+    // said in a notification too (the window may be behind a full-screen app): clicking it brings the question up
+    const a = feats && feats.ask.asks[feats.ask.asks.length - 1];
+    const { Notification } = require('electron');
+    if (a && Notification.isSupported()) {
+      const what = a.count > 1 ? a.count + ' items' : '“' + String(a.name).slice(0, 60) + '”';
+      const n = new Notification({ title: a.deviceName + ' wants to send ' + what + (a.size ? ' (' + fmtBytes(a.size) + ')' : ''), body: 'Accept or decline in Flick. Declined in 2 minutes without an answer.' });
+      n.on('click', () => showPanel());
+      n.show();
+    }
     showPanel();
     if (panel) { panel.setAlwaysOnTop(true, 'floating'); panel.show(); panel.focus(); panel.flashFrame(true); }
   } else if (!on && panel && !panel.isDestroyed()) { panel.setAlwaysOnTop(false); panel.flashFrame(false); }
@@ -2735,6 +2819,7 @@ function wireServer() {
     log('connected', s.name, s.via ? 'over ' + s.via : '');
     if (s.via === 'usb') usbConnected(s.device, s.name);
     flushSendQueue();
+    flushAccepted();
     fx('connect', { name: s.name });
     pushPanelState();
     ensureCatcher();
@@ -2761,6 +2846,14 @@ function wireServer() {
       panel.flashFrame(true);
       panelSend('panel:pair', s);
     }
+  });
+  // a phone paired by scanning the QR code here: said, and a new code for the next one
+  server.hotspotFor = hotspotForPhone;
+  server.on('offer-answer', (a) => offerDone(a.oid, a.yes, a.yes ? '' : 'declined', a.device));
+  server.on('qr-paired', (s) => {
+    logAs('paired by qr', 'paired by its QR code:', s && s.name);
+    if (panelUp()) panelSend('panel:note', { text: 'Paired with ' + (String((s && s.name) || '').slice(0, 60) || 'your phone') + '.' });
+    pushConnect();
   });
   server.on('pair-cancel', (device) => {
     if (pairAsking && pairAsking.device === device) pairAsking = null;
@@ -3324,7 +3417,7 @@ function startPeers() {
 const isPhone = (id) => !!(server && id && Object.prototype.hasOwnProperty.call(server.devices, id) && !server.devices[id].peer);
 function peersState() {
   const st = peers ? peers.state() : { scanning: false, devices: [] };
-  for (const d of st.devices) d.ask = !!(store.acceptMode && store.acceptMode[d.id] === 'ask');
+  for (const d of st.devices) d.ask = askOn(d.id);
   if (server) {
     const live = new Map(server.phones().map((p) => [p.device, p]));
     const phones = [];
@@ -3343,7 +3436,7 @@ function peersState() {
       const waiting = !!dv.prov;
       const d = st.devices.find((x) => x.id === id);
       if (d) Object.assign(d, { paired: true, oneWay: true, waiting });
-      else st.devices.push({ id, name: dv.name || 'Flick device', kind: dv.kind === 'phone' ? 'phone' : 'pc', os: '', paired: true, oneWay: true, waiting, nearby: false, busy: null, error: null, ask: !!(store.acceptMode && store.acceptMode[id] === 'ask') });
+      else st.devices.push({ id, name: dv.name || 'Flick device', kind: dv.kind === 'phone' ? 'phone' : 'pc', os: '', paired: true, oneWay: true, waiting, nearby: false, busy: null, error: null, ask: askOn(id) });
     }
     st.devices = phones.concat(st.devices);
   }
@@ -3428,8 +3521,20 @@ function connectState() {
     // that network, still on after Connect (for a phone connected over it, or a new hold from its "Which one?" that found
     // nothing): said, with a way to turn it off (shown while nothing is being looked for or asked: see connect.js)
     hotStays: hotUse.has('connect') && h.state === 'on' && CONNECT.phase !== 'hot' ? { ssid: h.ssid } : null,
+    // the pairing QR code (server.js qrOffer), for the Flick app on a phone to scan: shown while nothing is going on
+    pairQr: CONNECT.phase === 'idle' ? pairQrOf() : null,
+    // (open on Home until a phone is paired: the first thing to do; after that behind "Scan to pair a phone")
+    pairOpen: !Object.values(store.devices || {}).some((d) => !d.peer),
   };
 }
+let pairQr = { text: '', qr: null };
+function pairQrOf() {
+  const text = server ? server.qrText() : '';
+  if (pairQr.text !== text) pairQr = { text, qr: text ? QR.svgPath(QR.encode(text, { ecl: 'M' }), 4) : null };
+  return pairQr.qr;
+}
+// (a new code once the last one is over: 10 minutes, or a pairing)
+setInterval(() => { if (panelUp() && CONNECT.phase === 'idle') pushConnect(); }, 30000).unref();
 function pushConnect() { panelSend('panel:connect', connectState()); }
 // (on for a while after the hold too: answers on their way still count)
 function connectFast(on) {
@@ -3630,6 +3735,20 @@ function hotWatch() {
     else if (mono() - hotSeenAt > 2 * 60e3) { log('PC Wi-Fi network: no phone on it any more'); hotRelease('connect'); clearInterval(hotWatchT); hotWatchT = null; pushConnect(); }
   }, 10000);
   hotWatchT.unref();
+}
+// 2.2: a paired phone that reached this PC over Bluetooth (bt.js), not on its Wi-Fi, asks for this PC's own network
+// (POST /api/hotspot), joins it by itself and sends over Wi-Fi. It's Connect's network: kept while a phone is on it,
+// gone 2 minutes after the last one leaves (hotWatch). A Mac can't make one: the phone says to join the Mac's Wi-Fi.
+async function hotspotForPhone(device) {
+  if (!hotspot.can) return { code: 409, error: process.platform === 'darwin' ? 'mac' : 'unsupported' };
+  hotUse.add('connect');
+  if (hotspot.state !== 'on') await startHotspot();
+  const v = hotspot.view();
+  if (v.state !== 'on') { hotRelease('connect'); return { code: 503, error: v.why || 'failed' }; }
+  hotWatch();
+  log('PC Wi-Fi network for', phoneName(device), 'over Bluetooth');
+  pushConnect();
+  return { ok: true, ssid: v.ssid, pass: v.pass, ip: hotAddr || '', port: server.port };
 }
 // Connect is done with the network it made (canceled; the device asked didn't pair): it goes now, unless a phone is
 // connected over it (it then stays while that one is here, said in the Connect card)

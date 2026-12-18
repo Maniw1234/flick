@@ -173,7 +173,7 @@
         // files from it: saved as they come, or after Accept here (as for a phone)
         const sel = key(el('select'), 'accept');
         sel.setAttribute('aria-label', 'Files from ' + d.name);
-        for (const [v, t] of [['always', 'Always accept'], ['ask', 'Ask each time']]) { const o = el('option', null, t); o.value = v; sel.appendChild(o); }
+        for (const [v, t] of [['ask', 'Ask first'], ['always', 'Save as they come']]) { const o = el('option', null, t); o.value = v; sel.appendChild(o); }
         sel.value = d.ask ? 'ask' : 'always';
         sel.onchange = () => api.send('panel:feat', { what: 'accept', device: d.id, mode: sel.value });
         links.appendChild(sel);

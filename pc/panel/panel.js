@@ -241,7 +241,7 @@
       // files from this phone: saved as they come (as always), or after Accept here
       const sel = document.createElement('select'); sel.className = 'devask'; sel.dataset.k = 'ask';
       sel.setAttribute('aria-label', 'Files from ' + d.name);
-      for (const [v, t] of [['always', 'Always accept'], ['ask', 'Ask each time']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+      for (const [v, t] of [['ask', 'Ask first'], ['always', 'Save as they come']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
       sel.value = d.ask ? 'ask' : 'always';
       sel.onchange = () => api.send('panel:feat', { what: 'accept', device: d.id, mode: sel.value });
       // (Remove asks once more, as Clear does in History: the phone has to be paired again, with Connect, to come back)

@@ -168,6 +168,8 @@ class FlickServer extends EventEmitter {
     this.tmpDir = opts.tmpDir || path.join(os.tmpdir(), 'flick-incoming');
     this.version = opts.version || '1.0.0';
     this.devices = Object.assign({}, opts.devices || {}); // deviceId -> { name, token, added }
+    // the pairing QR code's one-time secret ({ k, at }): see qrOffer
+    this.qr = null;
     this.settings = Object.assign({ side: 'right', anchor: 0.5, theme: 'meteor' }, opts.settings || {});
     this.session = null;   // active phone session: the one PC-initiated sends go to
     this.sessions = new Map();  // deviceId -> session, every phone connected right now (several at once)
@@ -609,6 +611,27 @@ class FlickServer extends EventEmitter {
     const host = (req.headers.host || '').replace(/^\[(.*)\]/, '$1').replace(/:\d+$/, '').trim();
     if (!host) return true;
     return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host === 'localhost';
+  }
+
+  // The pairing QR code the window shows: this PC's id, certificate, port and addresses, and a one-time secret. A phone
+  // that scanned it reaches this PC over TLS pinned to that certificate (so it's this PC it talks to), and proves here
+  // that it saw the code (an HMAC with the secret, bound to the link and its half of the pairing code): it's paired
+  // with no code to compare and nothing to allow, the scan being both. The secret lasts 10 minutes, and one pairing.
+  qrOffer() {
+    if (!this.qr || Date.now() - this.qr.at > 10 * 60000) this.qr = { k: rid(16), at: Date.now() };
+    return this.qr;
+  }
+  qrText(addrs) {
+    if (!this.fp || !this.port) return '';
+    const q = this.qrOffer();
+    const b64 = (hex) => Buffer.from(hex, 'hex').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const ips = (addrs || lanAddresses().map((a) => a.address)).filter((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a)).slice(0, 4);
+    return ['FLICK1', this.id, b64(this.fp), this.port, ips.join(','), b64(q.k)].join(';');
+  }
+  _qrOk(s, m) {
+    const q = this.qr;
+    if (!q || Date.now() - q.at > 10 * 60000 || s.peer || !s.chan || s.chan === 'plain' || s.chan === 'bluetooth') return false;
+    return sameHex(String(m.qr || ''), hmac(q.k, 'flick-qr-v1|' + s.chan + '|' + s.device + '|' + String(m.commit || '')));
   }
 
   approve(device) {
@@ -1246,6 +1269,10 @@ class FlickServer extends EventEmitter {
           if (this.peeks.size > 500) for (const [a, ts] of this.peeks) if (now - ts[ts.length - 1] > 60000) this.peeks.delete(a);
           // a phone whose user checks the code there too once it's allowed here (confirm: 1): see approve
           s.pairConfirm = !s.peer && (m.confirm === 1 || m.confirm === true);
+          // a phone that scanned this PC's pairing QR code (see qrOffer): nothing to compare, nothing to allow
+          s.qrOk = !s.peer && m.qr != null && this._qrOk(s, m);
+          s.qrProof = s.qrOk ? String(m.qr) : null;
+          if (s.qrOk) s.pairConfirm = false;
           this.pending.set(s.device, s);
           // Pairing code: the phone has committed to its random number (a hash of it); we answer with ours; only then
           // does it reveal its own. So nobody, the phone included, can pick numbers that steer the code, and someone in
@@ -1271,6 +1298,12 @@ class FlickServer extends EventEmitter {
         s.pairCode = pairCode(s.chan, n, s.pairNonceS);
         const was = this._pairingOf(s);
         // upgrade: a phone paired without the code confirming itself once with it
+        if (s.qrOk && this._qrOk(s, { qr: s.qrProof, commit: s.pairCommit })) {
+          this.qr = null;                                        // (one pairing per code: the window shows a new one)
+          this.approve(s.device);
+          this.emit('qr-paired', this._publicSession(s));
+          break;
+        }
         this.emit('pair-request', Object.assign(this._publicSession(s), { code: s.pairCode, upgrade: !!(was && was.token && !was.tls), again: !!(s.peer && was && was.token && !was.prov) }));
         // (another Flick device: now that it's on the user's screen, this side's half, to show the same code there)
         if (s.peer) s.conn.send({ t: 'pair-nonce', nonce: s.pairNonceS });
@@ -1324,10 +1357,17 @@ class FlickServer extends EventEmitter {
       case 'media': case 'clip': case 'link': case 'ring-found':
         if (s.trusted && s.device && this._v5ok(s.device, s.chan)) this.api.fromPage(s, m);
         break;
+      // 2.2: the phone's answer to files this PC offered ({t:'offer'}): Accept or Decline there (main.js offers)
+      case 'offer-answer':
+        if (s.trusted && s.device && typeof m.oid === 'string') this.emit('offer-answer', { device: s.device, oid: m.oid.slice(0, 24), yes: m.yes === true });
+        break;
       default:
         break;
     }
   }
+
+  /** The phone app's version code (hello `app`) of a device whose page is open, else 0. */
+  appOf(device) { const s = this._pageFor(device); return (s && s.app) || 0; }
 
   _onPeerMessage(s, m) {
     if (!s.trusted || this.peers.get(s.device) !== s || !s.conn.open) return;

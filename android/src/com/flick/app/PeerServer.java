@@ -118,6 +118,8 @@ final class PeerServer {
         /** again: it's paired with this phone already (allowing it replaces that pairing). */
         void pairRequest(String device, String name, String kind, String code, boolean again);
         void pairCancel(String device);
+        /** A phone that scanned this one's pairing QR code was paired (no code, nothing asked). */
+        void qrPaired(String device, String name);
         /** A paired device signed in under a new name: it's called that here from now on. */
         void renamed(String id, String name);
         /** A paired device signed in (or was just paired) from this address: a cable's or Bluetooth's link it came over
@@ -1132,6 +1134,7 @@ final class PeerServer {
         String device = "", name = "Phone", kind = "phone";
         String nonceP, nonceS, pairCommit, pairNonceS, pairCode;
         boolean helloed, peer, authWait, named, pairAsked;
+        boolean qrOk;                                      // it proved it scanned this phone's pairing QR code (qrText)
         // (also set by other threads: the user's Allow or Remove, a write that timed out)
         volatile boolean trusted, connected, open = true;
         boolean doubt;                                     // it said it's a paired device, and couldn't sign in as it
@@ -1483,6 +1486,7 @@ final class PeerServer {
             long now = mono();
             String commit = str(m, "commit");
             if (!commit.matches("[0-9a-f]{64}")) return;
+            s.qrOk = !s.home && qrValid(str(m, "qr"), s.device, commit);
             List<Session> gone = new ArrayList<Session>();
             boolean busy = false;
             synchronized (live) {
@@ -1553,6 +1557,14 @@ final class PeerServer {
                 }
             }
             if (no) s.send(new JSONObject().put("t", "denied"));
+            if (ask && s.qrOk && qrKey != null) {
+                // it scanned this phone's pairing QR code: the scan is the check, so nothing is asked (the code is spent)
+                qrKey = null;
+                s.send(new JSONObject().put("t", "pair-nonce").put("nonce", s.pairNonceS));
+                approve(s.device);
+                host.qrPaired(s.device, s.name);
+                return;
+            }
             if (ask) {
                 JSONObject was = allowedRecord(s.device);
                 host.pairRequest(s.device, s.name, s.kind, s.pairCode, was != null && !was.has("prov"));
@@ -2100,6 +2112,49 @@ final class PeerServer {
         return t.length() > max ? t.substring(0, max) : t;
     }
     private static long parseLong(String s) { try { return s == null ? 0 : Long.parseLong(s); } catch (NumberFormatException e) { return 0; } }
+    // ------------------------------------------------------------ the pairing QR code
+    // This phone's pairing QR code, for another phone's Scan code: its id, certificate, port and addresses, and a
+    // one-time secret (10 minutes, one pairing). A phone that scanned it reaches this one over TLS pinned to that
+    // certificate and proves it saw the code (an HMAC with the secret, bound to the link and its half of the pairing
+    // code): it's paired with nothing to compare or allow. "FLICK1P;id;fp;port;addresses;secret" (base64url).
+    private volatile String qrKey;
+    private volatile long qrAt;
+    String qrText(String id, List<String> ips) {
+        if (port <= 0 || fp == null || ips.isEmpty()) return "";
+        if (qrKey == null || mono() - qrAt > 600000) { qrKey = rid(16); qrAt = mono(); }
+        StringBuilder a = new StringBuilder();
+        for (String ip : ips) { if (a.length() > 0) a.append(','); a.append(ip); }
+        return "FLICK1P;" + id + ";" + b64url(fp) + ";" + port + ";" + a + ";" + b64url(qrKey);
+    }
+    private boolean qrValid(String proof, String device, String commit) {
+        String k = qrKey;
+        if (k == null || proof == null || proof.length() != 64 || mono() - qrAt > 600000) return false;
+        return java.security.MessageDigest.isEqual(proof.getBytes(), hmacHex(k, "flick-qr-v1|" + fp + "|" + device + "|" + commit).getBytes());
+    }
+    static String hmacHex(String key, String msg) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
+            byte[] d = mac.doFinal(msg.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte x : d) sb.append(String.format(Locale.US, "%02x", x & 0xff));
+            return sb.toString();
+        } catch (Exception e) { return ""; }
+    }
+    static String b64url(String hex) {
+        byte[] b = new byte[hex.length() / 2];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        return android.util.Base64.encodeToString(b, android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+    }
+    static String unb64url(String s) {
+        try {
+            byte[] b = android.util.Base64.decode(s, android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format(Locale.US, "%02x", x & 0xff));
+            return sb.toString();
+        } catch (Exception e) { return ""; }
+    }
+
     static String sha256(String s) {
         try { return PeerCert.hex(MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8"))); } catch (Exception e) { return ""; }
     }

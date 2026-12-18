@@ -570,3 +570,16 @@ body.selecting #grid.list .card.sel .thumb { transform: translateZ(0) scale(.86)
    (app.js: html.keys). Where it is known, the same ring as the two rules above draw */
 .keys .stog input:focus + span { outline: 2px solid #fff; outline-offset: 2px; }
 .keys #grid .card:focus { outline: 2px solid #fff; outline-offset: 3px; border-radius: 16px; }
+
+/* Scan code (features/qrpair.js) */
+.qrbody { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 8px; }
+.qrview { position: relative; width: min(86vw, 360px); aspect-ratio: 1; border-radius: 22px; overflow: hidden; background: #000; }
+.qrvideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.qrframe { position: absolute; inset: 14%; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .38); border: 2px solid rgba(255, 255, 255, .85); }
+.qrsay { font-weight: 600; text-align: center; max-width: 340px; line-height: 1.4; }
+.qrhow { color: rgba(255,255,255,0.68); text-align: center; max-width: 340px; line-height: 1.45; font-size: 14px; }
+.qrmine { margin-top: 4px; }
+.qrmbox { width: min(78vw, 320px); aspect-ratio: 1; border-radius: 18px; background: #fff; display: grid; place-items: center; padding: 10px; box-sizing: border-box; }
+.qrmbox svg { width: 100%; height: 100%; shape-rendering: crispEdges; }
+.qrmbox path { fill: #000; }
+.qrmbox .qrsay { color: #222; padding: 16px; }

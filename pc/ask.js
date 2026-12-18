@@ -1,14 +1,14 @@
 'use strict';
-// "Always accept" or "Ask each time", a setting per paired phone (store.acceptMode: device -> 'ask'; anything else is
-// Always accept, which is how Flick has always worked). With Ask each time, a file or batch from that phone waits for
-// Accept in the PC window before it is saved: a fling or Send (main.js holds the transfer at finalize), and a file
+// "Ask first" or "Save as they come", a setting per paired device (store.acceptMode: device -> 'always' for Save as
+// they come; anything else is Ask first, the way since 2.2.0, for devices paired before too). With Ask first, a file or
+// batch from that device waits for Accept in the PC window (and a notification) before it is saved: a fling or Send (main.js holds the transfer at finalize), and a file
 // sent without the gesture (auto-send, a tile, the widget: features.js holds the quiet upload). Decline, or no answer
-// within 60 seconds, and the phone is told why. Files the PC asked for itself (Browse phone) and synced folders don't
+// within 2 minutes, and the phone is told why. Files the PC asked for itself (Browse phone) and synced folders don't
 // ask: the user set those up on this PC.
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
 
-const ASK_MS = 60000;
+const ASK_MS = 120000;
 const MAX_WAITING = 20;          // more than that at once (a phone gone wild): the newest are declined at once
 
 class AcceptGate extends EventEmitter {
@@ -24,13 +24,13 @@ class AcceptGate extends EventEmitter {
 
   mode(device) {
     const m = this.store.acceptMode;
-    return device && m && typeof m === 'object' && m[device] === 'ask' ? 'ask' : 'always';
+    return device && m && typeof m === 'object' && m[device] === 'always' ? 'always' : 'ask';
   }
 
   setMode(device, mode) {
     if (typeof device !== 'string' || !device) return false;
     const m = this.store.acceptMode && typeof this.store.acceptMode === 'object' ? this.store.acceptMode : (this.store.acceptMode = {});
-    if (mode === 'ask') m[device] = 'ask'; else delete m[device];
+    if (mode === 'always') m[device] = 'always'; else delete m[device];
     this.saveStore();
     return true;
   }

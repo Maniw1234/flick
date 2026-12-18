@@ -926,6 +926,12 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent in) {
         String act = in == null ? null : in.getAction();
+        // Accept on a notification of files a PC offers, with Flick closed (Offers): answered here, as Flick opens
+        if (Offers.YES.equals(act)) {
+            try { Offers.answer(this, in, true); } catch (Throwable e) { Log.w(TAG, "offer: " + e); }
+            in.setAction(Intent.ACTION_MAIN);
+            return;
+        }
         // another phone with Flick on the same USB cable (UsbPeer)
         if (android.hardware.usb.UsbManager.ACTION_USB_ACCESSORY_ATTACHED.equals(act) || android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(act)) {
             try { UsbPeer.fromIntent(this, in); } catch (Throwable e) { Log.w(TAG, "usb: " + e); }

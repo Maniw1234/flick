@@ -1,5 +1,32 @@
 # Changes
 
+## 2.2.0
+
+Pair once, then connect and send without opening Flick on the other side. In short:
+
+- **Pair by scanning a QR code.** The computer shows a QR code; scan it with Flick on the phone and the two are paired,
+  with no code to compare. Phones pair with each other the same way. Computers still pair with the 6-digit code.
+- **Files ask first, even with Flick closed.** When a device sends you files, you get "My PC wants to send 3 photos
+  (12 MB)" with Accept and Decline, in the app or as a notification. No answer in 2 minutes counts as Decline. Set a
+  device to "Save as they come" to skip the question. Links and the clipboard still arrive straight away.
+- **No shared Wi-Fi needed.** When the phone reaches the computer only over Bluetooth, Flick asks the computer for its
+  hotspot and joins it (Windows and Linux; on a Mac, join the Mac's Wi-Fi).
+
+Everything that changed:
+
+- **QR pairing.** "Scan to pair a phone" on the computer, and a Scan button on the phone (also for phone to phone). The
+  code holds the computer's certificate and a one-time secret good for one pairing within 10 minutes, so the phone
+  knows it reached the right computer and the computer knows the phone saw the code.
+- **Ask before files.** Every device now asks before saving files from another device; the old per-device setting is
+  now "Ask first" or "Save as they come". The sender shows "Waiting for … to accept". A computer offering files to a
+  phone with Flick closed reaches it over the background link; Accept opens Flick and the files come.
+- **Background link on by default.** After the first pairing, the phone keeps a quiet link to your devices (turn it
+  off in Settings), so offers and connections reach it when Flick is closed.
+- **Hotspot over Bluetooth.** A phone connected to the computer only over Bluetooth switches to the computer's hotspot
+  for transfers and leaves it again when idle.
+- **Clearer messages.** When a device can't be reached, Flick now says "Open Flick on your PC" (or on the other device).
+- **Privacy policy.** Updated for QR pairing and the hotspot, and the phone app now shows the full policy.
+
 ## 2.1.1
 
 Faster, cleaner, and more reliable on Android and PC. In short:

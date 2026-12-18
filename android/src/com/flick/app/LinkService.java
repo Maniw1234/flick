@@ -263,6 +263,7 @@ public class LinkService extends Service {
             else if ("ring".equals(type)) Ringer.start(this, e.optInt("sec", 30));
             else if ("ring-stop".equals(type)) Ringer.stop(this, "pc");
             else if ("browse".equals(type)) Browse.handle(this, e, t.id);
+            else if ("offer".equals(type)) Offers.fromLink(this, t, e, pcName);   // files the PC offers (2.2): Accept or Decline
             else if ("asking".equals(type)) Bg.toast(this, "Waiting for " + pcName + " to accept");   // a PC set to "Ask each time"
         } catch (Throwable x) {
             Bg.warn("event " + type, x);

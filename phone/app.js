@@ -967,11 +967,14 @@
     }
     // (pairing again with it: without the certificate pinned before, which stays until the new pairing is confirmed)
     const again = st.repairing === pc.id;
-    const pin = again ? '' : pref.get(pinKey(pc.id), '');
+    // (a PC whose pairing QR code was just scanned: the certificate the code names, and only that one)
+    const qp = qrPairFor(pc.id);
+    const pin = qp ? qp.fp : again ? '' : pref.get(pinKey(pc.id), '');
     // a PC this phone pinned is known to encrypt, whatever a discovery reply (which anyone can send) says
     if (!pc.tls && !pin && !again) { linkProblem('old'); return null; }
     const r = await nreqT(20000, 'tlsOpen', pc.ip, pc.port, pin);
     if (!r) return null;
+    if (!r.ok && qp) { linkProblem(r.why === 'pin' ? 'pin' : 'old'); return null; }
     if (!r.ok && r.why === 'pin' && pin) return pinnedElsewhere(pc, pin, gen);
     if (!r.ok) { if (r.why === 'pin') linkProblem('pin'); else if (r.why === 'tls') linkProblem('old'); return null; }
     return linkTo(r, pc, pin);
@@ -1261,7 +1264,55 @@
     if (st.trusted) return wsSend({ t: 'connect', user: true });
     st.pairNonce = rhex(16); st.pairCode = '';
     st.pairCheck = !(st.pc && st.pc.via === 'usb');
-    return wsSend(Object.assign({ t: 'connect', user: true, commit: nc('sha256', st.pairNonce) || '' }, st.pairCheck ? { confirm: 1 } : {}));
+    const commit = nc('sha256', st.pairNonce) || '';
+    // the PC's pairing QR code was scanned: its secret proves it here (over the link pinned to the certificate the code
+    // named), and there's no code to compare
+    const qp = st.pc && qrPairFor(st.pc.id);
+    const proof = qp && st.link && st.link.chan === qp.fp ? nc('hmacHex', qp.k, 'flick-qr-v1|' + st.link.chan + '|' + DEVICE + '|' + commit) : '';
+    if (proof) st.pairCheck = false;
+    return wsSend(Object.assign({ t: 'connect', user: true, commit }, st.pairCheck ? { confirm: 1 } : {}, proof ? { qr: proof } : {}));
+  }
+
+  // A PC's pairing QR code, scanned (features/qrpair.js): "FLICK1;id;fp;port;addresses;secret" (fp and secret in
+  // base64url). Its addresses are tried in turn for the PC with that certificate; the one that answers is connected to
+  // and paired with at once. Good for 10 minutes, as on the PC. Resolves to the PC's name, or '' when none answered.
+  st.qrPair = null;
+  function qrPairFor(id) {
+    const q = st.qrPair;
+    if (q && now() - q.at > 600000) st.qrPair = null;
+    return st.qrPair && st.qrPair.id === id ? st.qrPair : null;
+  }
+  const unb64 = (s) => { try { const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/')); let h = ''; for (let i = 0; i < b.length; i++) h += (b.charCodeAt(i) | 256).toString(16).slice(1); return h; } catch (e) { return ''; } };
+  function qrParse(text) {
+    const p = String(text || '').split(';');
+    if (p.length !== 6 || p[0] !== 'FLICK1') return null;
+    const q = { id: p[1], fp: unb64(p[2]), port: +p[3], ips: p[4].split(',').filter((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a)), k: unb64(p[5]) };
+    if (!/^[\w-]{1,64}$/.test(q.id) || !/^[0-9a-f]{64}$/.test(q.fp) || !/^[0-9a-f]{32}$/.test(q.k) || !(q.port >= 1 && q.port <= 65535) || !q.ips.length) return null;
+    return q;
+  }
+  async function qrPair(text) {
+    const q = qrParse(text);
+    if (!q) return null;
+    for (const ip of q.ips) {
+      const lk = await nreqT(5000, 'tlsOpen', ip, q.port, q.fp);
+      if (!lk || !lk.ok) continue;
+      let j = null;
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 3500);
+        j = await (await fetch((lk.base || 'http://127.0.0.1:' + lk.port) + '/api/hello', { signal: ctl.signal })).json();
+        clearTimeout(to);
+      } catch (e) { j = null; }
+      if (!j || j.app !== 'flick' || j.id !== q.id) continue;
+      st.qrPair = { id: q.id, fp: q.fp, k: q.k, at: now() };
+      const pc = { id: q.id, name: cleanName(j.name) || ip, ip, port: j.port || q.port, v: +j.v || 4, tls: 1 };
+      const known = st.pcs.find((x) => x.id === pc.id);
+      if (known) Object.assign(known, { ip: pc.ip, port: pc.port, tls: 1 }); else st.pcs.push(pc);
+      closeLink();
+      choosePc(pc);
+      requestConnect();
+      return pc.name;
+    }
+    return '';
   }
 
   // The hold finished: connect now, or as soon as the link to the PC is up (never fail just because it's still linking).
@@ -1280,7 +1331,7 @@
       haptic('reject');
       // (a PC this phone hears on the network but can't reach: most often its firewall, which its Flick can fix)
       const heard = !!(st.pc && (st.lanList || []).some((p) => p && p.id === st.pc.id));
-      const msg = 'Can’t reach ' + nameHtml(st.pc && st.pc.name, 'your PC') + (st.pc ? ' at ' + esc(st.pc.ip) : '') + '. Make sure Flick is open on the PC and both are on the same Wi-Fi' +
+      const msg = 'Can’t reach ' + nameHtml(st.pc && st.pc.name, 'your PC') + (st.pc ? ' at ' + esc(st.pc.ip) : '') + '. Open Flick on your PC. If it’s open, put both on the same Wi-Fi or turn on Bluetooth' +
         (heard ? esc(', or on the PC click “Phone can\'t connect? Fix it”') : '');
       // (a PC asked as a new device: that asking is over, Connect can be held again)
       if (connectEnded('pc', st.pc && st.pc.id)) askFailed(msg + '.', true);
@@ -1307,6 +1358,7 @@
   // the phone's cable is the one asked) there's nothing to check.
   function showPairCode() {
     const name = nameHtml(st.pc && st.pc.name, 'your PC');
+    if (st.pc && qrPairFor(st.pc.id)) { pairHint('Pairing with ' + name + '…'); return; }
     const code = '<b class="pcode">' + esc(st.pairCode.slice(0, 3) + ' ' + st.pairCode.slice(3)) + '</b>';
     if (st.pairWait && !st.pairOk) {
       askSame(name + ' allowed it. Is this the code it showed?<br>' + code, () => { st.pairOk = true; finishPairing(); }, () => pairUndo(name, 'the codes didn’t match'));
@@ -1335,6 +1387,8 @@
     clearTimeout(st.sameT);
     if (!w || !st.pc || w.pc !== st.pc.id) { st.pairWait = null; return; }
     st.pairWait = null;
+    setTimeout(() => runHooks('paired', st.pc), 1500);        // (features: bgauto.js)
+    if (qrPairFor(st.pc.id)) { st.qrPair = null; toast('Paired with ' + (cleanName(st.pc.name) || 'your PC'), 2400); }
     pref.set(tokenKey(st.pc.id), w.token);
     if (HOME.device === st.pc.id) homeWait(null);      // (its own request, allowed here, is no longer waited for)
     // the certificate of the PC the user just approved is the one this phone trusts from now on (a pairing again
@@ -2037,7 +2091,7 @@
     const d = ((CN.peers || {}).devices || []).find((x) => x && x.id === t.id);
     if (!d) {
       connectEnded('phone', t.id);
-      askFailed(esc('Couldn’t reach ' + t.name + '. Make sure Flick is open on it, and that it’s nearby or on the same Wi-Fi.'));
+      askFailed(esc('Couldn’t reach ' + t.name + '. Open Flick on it, and keep it nearby or on the same Wi-Fi.'));
       return;
     }
     if (!(+d.attempt > CN.att0)) return;
@@ -5294,10 +5348,17 @@
     nc, njson, pref, saveSettings, haptic,
     // the link to the PC. linkAuthed: the PC proved itself on this link (signed in), connected or not
     wsSend, linkTrusted, linkAuthed: () => !!(st.wsOpen && st.trusted && st.pcProved && hasToken()),
-    paired: (pcId) => !!pref.get(tokenKey(pcId), ''), rankOf, busyMoving, choosePc, closeLink, openLinkSoon, knownPcs,
+    paired: (pcId) => !!pref.get(tokenKey(pcId), ''), nreqT,
+    // a POST to the PC over the link in use, signed in as this phone (2.2: /api/hotspot): its JSON answer, or null
+    apiPost: async (path, body) => {
+      if (!st.link || !st.pc) return null;
+      const q = '?device=' + encodeURIComponent(DEVICE) + '&token=' + encodeURIComponent(pref.get(tokenKey(st.pc.id), ''));
+      try { const r = await fetch(linkBase() + path + q, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); return await r.json(); } catch (e) { return null; }
+    },
+    rankOf, busyMoving, choosePc, closeLink, openLinkSoon, knownPcs,
     // Connect a new device (the Connect screen, for a device other than the paired PC), and looking for other phones
     // while a page shows them (who: the page's name); a PC's request allowed here, its user checking the code there
-    connectNew, peerScanFor, homeWait, uncovered,
+    connectNew, peerScanFor, homeWait, uncovered, qrPair, qrParse,
     // where flicks go now: { kind: 'pc' }, { kind: 'phone', id, name, nearby }, or null (nowhere yet)
     flickTarget, pairedPhones,
     // screens, sheets, toasts, formatting (a count: fmtNum, in a toast made by a function: see toast)
